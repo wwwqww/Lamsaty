@@ -12,7 +12,7 @@
 
 - تسجيل البريد وكلمة المرور، تأكيد البريد، تسجيل الدخول، تسجيل الخروج، واستعادة كلمة المرور عبر Firebase Auth. لا توجد واجهة Google OAuth أو مصادقة هاتف.
 - جلسة خادمية في cookie من نوع `httpOnly`، تُنشأ بعد التحقق من Firebase ID token وبريد موثّق. الصفحات والإجراءات الخادمية تتحقق من الجلسة؛ لم يعد هناك middleware يثق بوجود cookie فقط.
-- إنشاء الملف بعد التحقق من البريد دون طلب اسم مستخدم؛ يكون `public_id` هو Firebase Auth UID، وهو رابط الخطة المجانية الثابت. الاسم المخصص متاح للخطة المميزة فقط، وتبقى الأسماء القديمة كروابط بديلة تعيد التوجيه.
+- إنشاء الملف فور قبول التسجيل، قبل إرسال رسالة التحقق، دون طلب اسم مستخدم؛ يكون `public_id` هو Firebase Auth UID، وهو رابط الخطة المجانية الثابت. الاسم المخصص متاح للخطة المميزة فقط، وتبقى الأسماء القديمة كروابط بديلة تعيد التوجيه.
 - قراءة وكتابة صفحات الملف الشخصي العامة، لوحة التحكم، صور Cloud Storage، الإحصاءات، المحفظة، الطلبات ولوحة الإدارة عبر Firebase.
 - دور الإدارة هو custom claim باسم `admin: true`؛ يُمنح من أداة خادمية محلية، وليس من بيانات يحررها المستخدم.
 - قواعد Firestore وStorage وإعداد Firebase CLI في `firebase.json`.
@@ -32,9 +32,9 @@ Firebase Auth UID هو المعرّف المشترك بين التطبيق وا�
 ## الإعداد والنشر
 
 1. إعداد الويب العام لمشروع `lamsaty-adb36` متاح كقيمة افتراضية؛ اضبط `NEXT_PUBLIC_FIREBASE_*` فقط عند استخدام مشروع مختلف. أضف اعتماد Admin كمتغيرات خادمية فقط: `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`. لا تضع المفتاح الخاص في متغير `NEXT_PUBLIC_*` ولا ترسله إلى المحادثة.
-2. في Firebase Console فعّل Email/Password، وأضف نطاقات الموقع وVercel إلى Authorized domains، واضبط قوالب التحقق وإعادة تعيين كلمة المرور لاستخدام معالج الإجراء المخصص `https://<domain>/auth/callback`. أنشئ Firestore وStorage في المشروع نفسه الذي يستخدمه تطبيق Flutter.
+2. في Firebase Console فعّل Email/Password، ثم أضف `lamsaty.vercel.app` وأي نطاق مخصص مستخدم (مثل `lamsaty.ma`) إلى Authentication > Settings > Authorized domains؛ أضف اسم النطاق فقط دون `https://`. اضبط قوالب التحقق وإعادة تعيين كلمة المرور لاستخدام معالج الإجراء المخصص `https://<domain>/auth/callback`. أنشئ Firestore وStorage في المشروع نفسه الذي يستخدمه تطبيق Flutter.
 3. انشر القواعد والفهارس من جذر المشروع باستخدام Firebase CLI: `npx firebase-tools deploy --project lamsaty-adb36 --only firestore,storage`.
-4. أضف متغيرات Admin السرية إلى بيئة Vercel (Preview وProduction بحسب الحاجة). صفحة التسجيل لا تحتاج متغيرات الويب العامة إذا كانت تستخدم الإعداد الافتراضي للمشروع نفسه.
+4. اضبط `NEXT_PUBLIC_SITE_URL=https://lamsaty.vercel.app` إلى النطاق القانوني الذي أُضيف إلى Authorized domains، وأضف متغيرات Admin السرية إلى بيئة Vercel (Preview وProduction بحسب الحاجة). صفحة التسجيل لا تحتاج بقية متغيرات الويب العامة إذا كانت تستخدم الإعداد الافتراضي للمشروع نفسه.
 5. امنح حساب الإدارة claim بعد إنشاء حسابه والتحقق من بريده، باستخدام UID من Firebase Auth: `npm run set-admin -- <firebase-auth-uid>`. سجّل الخروج والدخول كي تُحدّث مطالبة ID token.
 6. شغّل `npm run typecheck`, `npm run lint`, `npm run build`، ثم اختبر التسجيل والتحقق والدخول والملف العام والرفع والمحفظة وصلاحيات الإدارة على بيئة معاينة.
 

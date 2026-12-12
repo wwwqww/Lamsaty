@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { FirebaseError } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -10,6 +11,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
+import { DEFAULT_SITE_URL } from "@/lib/firebase/config";
 
 type AuthMode = "login" | "signup" | "reset";
 
@@ -31,6 +33,22 @@ async function postJson(url: string, body: Record<string, string>) {
   }
   const result = (await response.json()) as { error?: string };
   if (!response.ok) throw new RequestError(result.error || "The request could not be completed.", response.status);
+}
+
+function getAuthContinueUrl() {
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const isLocalOrigin =
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
+  const configuredLocalUrl =
+    configuredSiteUrl?.includes("localhost") ||
+    configuredSiteUrl?.includes("127.0.0.1");
+  const baseUrl = configuredSiteUrl && !configuredLocalUrl
+    ? configuredSiteUrl
+    : isLocalOrigin
+      ? window.location.origin
+      : DEFAULT_SITE_URL;
+  return new URL("/auth/callback", baseUrl).toString();
 }
 
 export function AuthForm() {
@@ -55,9 +73,10 @@ export function AuthForm() {
     setBusy(true);
     try {
       const auth = getFirebaseAuth();
+      const continueUrl = getAuthContinueUrl();
       if (mode === "reset") {
         await sendPasswordResetEmail(auth, email, {
-          url: `${window.location.origin}/auth/callback`,
+          url: continueUrl,
         });
         setMessage("Check your email for a password reset link.");
         return;
@@ -78,19 +97,37 @@ export function AuthForm() {
           router.refresh();
         } else {
           await sendEmailVerification(credential.user, {
-            url: `${window.location.origin}/auth/callback`,
+            url: continueUrl,
           });
           setMessage("Check your email to verify your account, then log in.");
         }
       } else {
         const credential = await signInWithEmailAndPassword(auth, email, password);
         const idToken = await credential.user.getIdToken(true);
+        const fullName = credential.user.displayName?.trim();
+        if (fullName) {
+          await postJson("/api/auth/signup-profile", { idToken, fullName });
+        }
+        if (!credential.user.emailVerified) {
+          await sendEmailVerification(credential.user, { url: continueUrl });
+          setMessage("Your email is not verified. A new verification email was sent.");
+          return;
+        }
         await postJson("/api/auth/session", { idToken });
         router.push("/dashboard");
         router.refresh();
       }
     } catch (reason) {
-      setMessage(reason instanceof Error ? reason.message : "Authentication failed.");
+      if (
+        reason instanceof FirebaseError &&
+        reason.code === "auth/unauthorized-continue-uri"
+      ) {
+        setMessage(
+          "The website domain must be added in Firebase Console under Authentication > Settings > Authorized domains.",
+        );
+      } else {
+        setMessage(reason instanceof Error ? reason.message : "Authentication failed.");
+      }
     } finally {
       setBusy(false);
     }

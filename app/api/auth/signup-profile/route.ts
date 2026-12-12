@@ -4,6 +4,7 @@ import {
   getFirebaseAdminAuth,
   getFirebaseAdminConfigurationError,
 } from "@/lib/firebase/admin";
+import { provisionPendingProfile } from "@/lib/firebase/profiles";
 
 function isInvalidAuthToken(reason: unknown) {
   const code =
@@ -50,11 +51,7 @@ export async function POST(request: NextRequest) {
     }
     throw reason;
   }
-  const record = await auth.getUser(decoded.uid);
-  const claims = { ...(record.customClaims ?? {}) };
-  delete claims.pendingUsername;
-  claims.pendingFullName = fullName;
-  await auth.setCustomUserClaims(decoded.uid, claims);
+  await provisionPendingProfile(decoded, fullName);
 
   return NextResponse.json({ ok: true });
 }

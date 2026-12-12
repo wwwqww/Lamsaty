@@ -56,8 +56,11 @@ export function readProfile(data: FirebaseFirestore.DocumentData, uid: string): 
   return profile;
 }
 
-export async function provisionPendingProfile(user: DecodedIdToken) {
-  const fullName = user.pendingFullName;
+export async function provisionPendingProfile(
+  user: DecodedIdToken,
+  requestedFullName?: string,
+) {
+  const fullName = requestedFullName ?? user.pendingFullName;
   if (typeof fullName !== "string") return;
 
   const db = getFirebaseAdminDb();
