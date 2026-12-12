@@ -2,6 +2,7 @@
 
 import { FieldValue } from "firebase-admin/firestore";
 import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import { isProfilePublished } from "@/lib/firebase/profiles";
 import type { LinkKind } from "@/types/profile";
 import { LINK_KINDS } from "@/types/profile";
 
@@ -22,14 +23,23 @@ export async function recordProfileEvent(
   if ((eventType === "button_click") !== (target !== null)) throw new Error("Invalid event target for event type.");
 
   const db = getFirebaseAdminDb();
-  const reservation = await db.collection("usernames").doc(username.toLowerCase()).get();
-  const uid = reservation.get("uid");
-  if (!reservation.exists || typeof uid !== "string") throw new Error("Published profile not found.");
-  const profileRef = db.collection("profiles").doc(uid);
+  const directProfile = await db.collection("profiles").doc(username).get();
+  let profileRef = directProfile.ref;
+  if (!directProfile.exists) {
+    const reservation = await db.collection("usernames").doc(username.toLowerCase()).get();
+    const uid = reservation.get("uid");
+    if (!reservation.exists || typeof uid !== "string") {
+      throw new Error("Published profile not found.");
+    }
+    profileRef = db.collection("profiles").doc(uid);
+  }
   const eventRef = profileRef.collection("events").doc();
   await db.runTransaction(async (transaction) => {
     const profile = await transaction.get(profileRef);
-    if (!profile.exists || !profile.get("is_published")) throw new Error("Published profile not found.");
+    const data = profile.data();
+    if (!profile.exists || !data || !isProfilePublished(data)) {
+      throw new Error("Published profile not found.");
+    }
     transaction.create(eventRef, {
       event_type: eventType,
       device_type: deviceType,
