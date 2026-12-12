@@ -31,10 +31,10 @@ Firebase Auth UID هو المعرّف المشترك بين التطبيق وا�
 
 ## الإعداد والنشر
 
-1. انسخ `.env.example` إلى `.env.local` واملأ إعدادات الويب. القيم `NEXT_PUBLIC_FIREBASE_*` عامة بطبيعتها. أضف اعتماد Admin كمتغيرات خادمية فقط: `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`. لا تضع المفتاح الخاص في متغير `NEXT_PUBLIC_*` ولا ترسله إلى المحادثة.
+1. إعداد الويب العام لمشروع `lamsaty-adb36` متاح كقيمة افتراضية؛ اضبط `NEXT_PUBLIC_FIREBASE_*` فقط عند استخدام مشروع مختلف. أضف اعتماد Admin كمتغيرات خادمية فقط: `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`. لا تضع المفتاح الخاص في متغير `NEXT_PUBLIC_*` ولا ترسله إلى المحادثة.
 2. في Firebase Console فعّل Email/Password، وأضف نطاقات الموقع وVercel إلى Authorized domains، واضبط قوالب التحقق وإعادة تعيين كلمة المرور لاستخدام معالج الإجراء المخصص `https://<domain>/auth/callback`. أنشئ Firestore وStorage في المشروع نفسه الذي يستخدمه تطبيق Flutter.
 3. انشر القواعد والفهارس من جذر المشروع باستخدام Firebase CLI: `npx firebase-tools deploy --project lamsaty-adb36 --only firestore,storage`.
-4. أضف متغيرات الويب العامة ومتغيرات Admin السرية إلى بيئة Vercel (Preview وProduction بحسب الحاجة).
+4. أضف متغيرات Admin السرية إلى بيئة Vercel (Preview وProduction بحسب الحاجة). صفحة التسجيل لا تحتاج متغيرات الويب العامة إذا كانت تستخدم الإعداد الافتراضي للمشروع نفسه.
 5. امنح حساب الإدارة claim بعد إنشاء حسابه والتحقق من بريده، باستخدام UID من Firebase Auth: `npm run set-admin -- <firebase-auth-uid>`. سجّل الخروج والدخول كي تُحدّث مطالبة ID token.
 6. شغّل `npm run typecheck`, `npm run lint`, `npm run build`، ثم اختبر التسجيل والتحقق والدخول والملف العام والرفع والمحفظة وصلاحيات الإدارة على بيئة معاينة.
 

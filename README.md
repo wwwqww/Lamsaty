@@ -9,7 +9,7 @@ The website uses Next.js on Vercel, Firebase Authentication, Cloud Firestore, an
 Requirements: Node.js 20.9 or newer.
 
 1. Install packages with `npm install`.
-2. Copy `.env.example` to `.env.local` and fill in the Firebase web configuration and server-only Admin credentials. Never expose the Admin private key with a `NEXT_PUBLIC_` prefix.
+2. The public Firebase web configuration defaults to project `lamsaty-adb36`; set `NEXT_PUBLIC_FIREBASE_*` only when overriding that project. Add the server-only Firebase Admin credentials for server actions. Never expose the Admin private key with a `NEXT_PUBLIC_` prefix.
 3. In Firebase Console, enable Email/Password, configure authorized domains and the custom email action handler at `/auth/callback`, and create Firestore and Storage.
 4. Start the website:
 
