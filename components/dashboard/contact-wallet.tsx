@@ -9,6 +9,7 @@ import {
 } from "@/app/actions/wallet";
 import { workCategories, workNatures } from "@/lib/work-taxonomy";
 import type { WalletContactView, WalletList } from "@/types/wallet";
+import { BrandLogo } from "@/components/brand-logo";
 
 const inputClass = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-600";
 
@@ -102,7 +103,7 @@ export function ContactWallet({
       <div className="mx-auto max-w-5xl">
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <Link href="/dashboard" className="text-sm font-bold uppercase tracking-[.18em] text-teal-700">Lamsaty</Link>
+            <BrandLogo href="/dashboard" />
             <h1 className="mt-1 text-2xl font-bold">Contact wallet</h1>
           </div>
           <Link href="/dashboard" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">Back to dashboard</Link>

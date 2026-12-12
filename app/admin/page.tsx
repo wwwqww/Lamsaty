@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getFirebaseAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { AdminPanel, type AdminOrder, type AdminUser } from "@/components/admin/admin-panel";
+import { BrandLogo } from "@/components/brand-logo";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function AdminPage() {
     <main className="min-h-screen px-4 py-6 sm:px-8">
       <div className="mx-auto max-w-7xl">
         <header className="mb-7 flex items-center justify-between">
-          <div><Link href="/" className="text-sm font-bold uppercase tracking-[.18em] text-teal-700">Lamsaty</Link><h1 className="mt-1 text-2xl font-bold">Admin panel</h1></div>
+          <div><BrandLogo /><h1 className="mt-1 text-2xl font-bold">Admin panel</h1></div>
           <Link href="/dashboard" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">Dashboard</Link>
         </header>
         <AdminPanel profiles={profiles} orders={orders} />

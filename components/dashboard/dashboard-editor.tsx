@@ -10,6 +10,7 @@ import { compressImage } from "@/lib/image";
 import { addGalleryItem, saveProfile, deleteGalleryItem, type ProfileFormData } from "@/app/actions/profile";
 import type { GalleryItem, LinkKind, Profile, ProfileLink } from "@/types/profile";
 import { workCategories, workNatures } from "@/lib/work-taxonomy";
+import { BrandLogo } from "@/components/brand-logo";
 
 const linkFields: { kind: LinkKind; label: string; placeholder: string }[] = [
   { kind: "call", label: "Phone", placeholder: "+212 6 00 00 00 00" },
@@ -126,7 +127,7 @@ export function DashboardEditor({
     <main className="min-h-screen px-4 py-6 sm:px-8">
       <div className="mx-auto max-w-7xl">
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
-          <div><Link href="/" className="text-sm font-bold uppercase tracking-[.18em] text-teal-700">Lamsaty</Link><h1 className="mt-1 text-2xl font-bold">Your dashboard</h1></div>
+          <div><BrandLogo /><h1 className="mt-1 text-2xl font-bold">Your dashboard</h1></div>
           <div className="flex items-center gap-2">
             <Link href="/dashboard/wallet" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">Contact wallet</Link>
             {isAdmin && <Link href="/admin" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">Admin</Link>}
