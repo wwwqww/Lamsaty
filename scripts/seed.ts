@@ -23,6 +23,8 @@ const demos = [
     theme_template: "classic" as const,
     theme_color: "#0f766e",
     language: "fr" as const,
+    work_category: "real_estate" as const,
+    work_nature: "business" as const,
     services: [],
     links: [
       { kind: "call" as const, value: "+212600000001" },
@@ -42,6 +44,8 @@ const demos = [
     theme_template: "dark" as const,
     theme_color: "#d7a85a",
     language: "ar" as const,
+    work_category: "creative" as const,
+    work_nature: "business" as const,
     services: ["تصميم المنتجات", "استشارات العلامة التجارية"],
     links: [
       { kind: "call" as const, value: "+212600000002" },
@@ -85,6 +89,8 @@ for (const demo of demos) {
     language: demo.language,
     services: demo.services,
     is_published: true,
+    work_category: demo.work_category,
+    work_nature: demo.work_nature,
   });
   if (profileError) throw new Error(`Could not seed profile ${demo.username}: ${profileError.message}`);
   const { error: deleteError } = await supabase.from("links").delete().eq("user_id", userId);

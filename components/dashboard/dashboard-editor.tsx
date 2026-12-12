@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { compressImage } from "@/lib/image";
 import { saveProfile, deleteGalleryItem, type ProfileFormData } from "@/app/actions/profile";
 import type { GalleryItem, LinkKind, Profile, ProfileLink } from "@/types/profile";
+import { workCategories, workNatures } from "@/lib/work-taxonomy";
 
 const linkFields: { kind: LinkKind; label: string; placeholder: string }[] = [
   { kind: "call", label: "Phone", placeholder: "+212 6 00 00 00 00" },
@@ -87,11 +88,16 @@ export function DashboardEditor({
 
   function submit() {
     setMessage("");
+    if (!profile.work_category || !profile.work_nature) {
+      setMessage("Choose both a work category and work nature before saving.");
+      return;
+    }
     const input: ProfileFormData = {
       username: profile.username, full_name: profile.full_name, job_title: profile.job_title,
       company: profile.company, bio: profile.bio, photo_url: profile.photo_url, logo_url: profile.logo_url,
       theme_template: profile.theme_template, theme_color: profile.theme_color, language: profile.language,
-      services: profile.services, is_published: profile.is_published, links,
+      services: profile.services, is_published: profile.is_published,
+      work_category: profile.work_category, work_nature: profile.work_nature, links,
     };
     startSaving(async () => {
       try {
@@ -117,6 +123,7 @@ export function DashboardEditor({
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div><Link href="/" className="text-sm font-bold uppercase tracking-[.18em] text-teal-700">Lamsaty</Link><h1 className="mt-1 text-2xl font-bold">Your dashboard</h1></div>
           <div className="flex items-center gap-2">
+            <Link href="/dashboard/wallet" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">Contact wallet</Link>
             {isAdmin && <Link href="/admin" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">Admin</Link>}
             <button onClick={signOut} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">Sign out</button>
           </div>
@@ -134,6 +141,18 @@ export function DashboardEditor({
               <Field label="Name"><input className={inputClass} value={profile.full_name} onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} /></Field>
               <Field label="Job title"><input className={inputClass} value={profile.job_title} onChange={(e) => setProfile({ ...profile, job_title: e.target.value })} /></Field>
               <Field label="Company"><input className={inputClass} value={profile.company} onChange={(e) => setProfile({ ...profile, company: e.target.value })} /></Field>
+              <Field label="Work category">
+                <select required className={inputClass} value={profile.work_category} onChange={(e) => setProfile({ ...profile, work_category: e.target.value as Profile["work_category"] })}>
+                  <option value="">Choose a category</option>
+                  {workCategories.map((item) => <option key={item.id} value={item.id}>{item.en}</option>)}
+                </select>
+              </Field>
+              <Field label="Work nature">
+                <select required className={inputClass} value={profile.work_nature} onChange={(e) => setProfile({ ...profile, work_nature: e.target.value as Profile["work_nature"] })}>
+                  <option value="">Choose work nature</option>
+                  {workNatures.map((item) => <option key={item.id} value={item.id}>{item.en}</option>)}
+                </select>
+              </Field>
               <Field label="Language">
                 <select className={inputClass} value={profile.language ?? ""} onChange={(e) => setProfile({ ...profile, language: e.target.value ? e.target.value as Exclude<Profile["language"], null> : null })}>
                   <option value="">Browser default</option><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option>
@@ -187,6 +206,7 @@ export function DashboardEditor({
                 {profile.logo_url && <Image src={profile.logo_url} alt="" width={96} height={32} unoptimized className="mx-auto mb-2 max-h-8 max-w-24 object-contain" />}
                 <h3 className="text-xl font-bold">{profile.full_name || "Your name"}</h3>
                 <p className="mt-1 text-sm opacity-70">{[profile.job_title, profile.company].filter(Boolean).join(" · ") || "Job title · Company"}</p>
+                {(profile.work_category || profile.work_nature) && <p className="mt-2 text-xs opacity-70">{[workCategories.find((item) => item.id === profile.work_category)?.en, workNatures.find((item) => item.id === profile.work_nature)?.en].filter(Boolean).join(" · ")}</p>}
                 <p className="mt-3 text-xs opacity-70">{profile.bio || "Your short bio appears here."}</p>
                 <div className="mt-4 rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ backgroundColor: profile.theme_color }}>Save contact</div>
               </div>

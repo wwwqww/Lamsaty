@@ -10,11 +10,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { recordProfileEvent } from "@/app/actions/events";
 import type { GalleryItem, LinkKind, Profile, ProfileLink } from "@/types/profile";
 import type { ProfileLanguage } from "@/lib/language";
+import { workCategories, workNatures } from "@/lib/work-taxonomy";
 
 const translations = {
-  en: { save: "Save contact", services: "Services", gallery: "Gallery", powered: "Powered by Lamsaty", qr: "Show QR code", download: "Download QR", error: "Could not create the contact file. Please try again.", links: { call: "Call", whatsapp: "WhatsApp", email: "Email", website: "Website", location: "Location", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok" } },
-  fr: { save: "Enregistrer le contact", services: "Services", gallery: "Galerie", powered: "Propulsé par Lamsaty", qr: "Afficher le QR code", download: "Télécharger le QR", error: "Impossible de créer le contact. Veuillez réessayer.", links: { call: "Appeler", whatsapp: "WhatsApp", email: "E-mail", website: "Site web", location: "Adresse", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok" } },
-  ar: { save: "حفظ جهة الاتصال", services: "الخدمات", gallery: "المعرض", powered: "مدعوم من Lamsaty", qr: "عرض رمز QR", download: "تنزيل رمز QR", error: "تعذر إنشاء ملف جهة الاتصال. حاول مرة أخرى.", links: { call: "اتصال", whatsapp: "واتساب", email: "البريد الإلكتروني", website: "الموقع الإلكتروني", location: "الموقع", instagram: "إنستغرام", facebook: "فيسبوك", linkedin: "لينكد إن", tiktok: "تيك توك" } },
+  en: { save: "Save contact", services: "Services", gallery: "Gallery", workCategory: "Work area", workNature: "Work type", powered: "Powered by Lamsaty", qr: "Show QR code", download: "Download QR", error: "Could not create the contact file. Please try again.", links: { call: "Call", whatsapp: "WhatsApp", email: "Email", website: "Website", location: "Location", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok" } },
+  fr: { save: "Enregistrer le contact", services: "Services", gallery: "Galerie", workCategory: "Domaine", workNature: "Statut professionnel", powered: "Propulsé par Lamsaty", qr: "Afficher le QR code", download: "Télécharger le QR", error: "Impossible de créer le contact. Veuillez réessayer.", links: { call: "Appeler", whatsapp: "WhatsApp", email: "E-mail", website: "Site web", location: "Adresse", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok" } },
+  ar: { save: "حفظ جهة الاتصال", services: "الخدمات", gallery: "المعرض", workCategory: "مجال العمل", workNature: "طبيعة العمل", powered: "مدعوم من Lamsaty", qr: "عرض رمز QR", download: "تنزيل رمز QR", error: "تعذر إنشاء ملف جهة الاتصال. حاول مرة أخرى.", links: { call: "اتصال", whatsapp: "واتساب", email: "البريد الإلكتروني", website: "الموقع الإلكتروني", location: "الموقع", instagram: "إنستغرام", facebook: "فيسبوك", linkedin: "لينكد إن", tiktok: "تيك توك" } },
 } as const;
 
 const icons = {
@@ -77,6 +78,14 @@ function foldVCardLine(line: string) {
   return chunks.join("\r\n");
 }
 
+function taxonomyLabel(
+  options: readonly { id: string; ar: string; fr: string; en: string }[],
+  id: string,
+  language: ProfileLanguage,
+) {
+  return options.find((option) => option.id === id)?.[language] ?? "";
+}
+
 export function ProfileCard({
   profile, links, gallery, defaultLanguage,
 }: { profile: Profile; links: ProfileLink[]; gallery: GalleryItem[]; defaultLanguage: ProfileLanguage }) {
@@ -87,13 +96,15 @@ export function ProfileCard({
   const pageViewTracked = useRef(false);
   const text = translations[language];
   const sortedLinks = useMemo(() => [...links].sort((a, b) => a.sort_order - b.sort_order), [links]);
+  const workCategory = taxonomyLabel(workCategories, profile.work_category, language);
+  const workNature = taxonomyLabel(workNatures, profile.work_nature, language);
 
   useEffect(() => {
     if (pageViewTracked.current) return;
     pageViewTracked.current = true;
-    void recordProfileEvent(profile.username, "page_view", deviceType())
+    void recordProfileEvent(profile.user_id, "page_view", deviceType())
       .catch((reason: unknown) => console.error("Could not record profile view.", reason));
-  }, [profile.username]);
+  }, [profile.user_id, profile.username]);
 
   useEffect(() => {
     const url = `${window.location.origin}/${profile.username}`;
@@ -147,7 +158,7 @@ export function ProfileCard({
       anchor.download = `${profile.username}.vcf`;
       anchor.click();
       URL.revokeObjectURL(anchor.href);
-      void recordProfileEvent(profile.username, "contact_save", deviceType())
+      void recordProfileEvent(profile.user_id, "contact_save", deviceType())
         .catch((reason: unknown) => console.error("Could not record contact save.", reason));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : text.error);
@@ -184,6 +195,12 @@ export function ProfileCard({
           <h1 className="text-3xl font-bold tracking-tight">{profile.full_name}</h1>
           {(profile.job_title || profile.company) && <p className="muted mt-2 text-base opacity-70">{[profile.job_title, profile.company].filter(Boolean).join(" · ")}</p>}
           {profile.bio && <p className="muted mx-auto mt-4 max-w-md text-sm leading-6 opacity-80">{profile.bio}</p>}
+          {(workCategory || workNature) && (
+            <dl className="muted mx-auto mt-4 grid max-w-md gap-2 text-sm opacity-80">
+              {workCategory && <div><dt className="inline font-semibold">{text.workCategory}: </dt><dd className="inline">{workCategory}</dd></div>}
+              {workNature && <div><dt className="inline font-semibold">{text.workNature}: </dt><dd className="inline">{workNature}</dd></div>}
+            </dl>
+          )}
 
           <button onClick={saveContact} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 font-semibold text-white shadow-sm"
             style={{ backgroundColor: profile.theme_color }}>
@@ -208,7 +225,7 @@ export function ProfileCard({
             return (
               <a key={link.kind} href={hrefFor(link.kind, link.value)} target={link.kind === "call" || link.kind === "email" ? undefined : "_blank"}
                 rel={link.kind === "call" || link.kind === "email" ? undefined : "noreferrer"}
-                onClick={() => void recordProfileEvent(profile.username, "button_click", deviceType(), link.kind)
+                onClick={() => void recordProfileEvent(profile.user_id, "button_click", deviceType(), link.kind)
                   .catch((reason: unknown) => console.error("Could not record profile link click.", reason))}
                 className={`flex min-h-14 items-center gap-3 rounded-xl px-4 ${action ? "bg-white shadow-sm" : "border border-current/10"} ${profile.theme_template === "dark" ? "bg-white/5" : ""}`}>
                 <Icon size={20} style={{ color: profile.theme_color }} aria-hidden="true" />

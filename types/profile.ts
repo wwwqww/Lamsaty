@@ -1,3 +1,5 @@
+import type { WorkCategoryId, WorkNatureId } from "@/lib/work-taxonomy";
+
 export type Profile = {
   user_id: string;
   username: string;
@@ -13,6 +15,8 @@ export type Profile = {
   services: string[];
   plan: "free" | "premium";
   is_published: boolean;
+  work_category: WorkCategoryId | "";
+  work_nature: WorkNatureId | "";
 };
 
 export const LINK_KINDS = [

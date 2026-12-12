@@ -1,4 +1,5 @@
 import type { GalleryItem, Profile, ProfileLink } from "./profile";
+import type { WorkCategoryId, WorkNatureId } from "@/lib/work-taxonomy";
 
 type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -23,6 +24,8 @@ export type Database = {
           services?: Json;
           plan?: Profile["plan"];
           is_published?: boolean;
+          work_category?: WorkCategoryId | "";
+          work_nature?: WorkNatureId | "";
           created_at?: string;
           updated_at?: string;
         };
@@ -40,6 +43,8 @@ export type Database = {
           services?: Json;
           plan?: Profile["plan"];
           is_published?: boolean;
+          work_category?: WorkCategoryId | "";
+          work_nature?: WorkNatureId | "";
           updated_at?: string;
         };
         Relationships: [];
@@ -104,11 +109,55 @@ export type Database = {
         };
         Relationships: [];
       };
+      contact_lists: {
+        Row: {
+          id: string;
+          owner_id: string;
+          name: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          name: string;
+          created_at?: string;
+        };
+        Update: { name?: string };
+        Relationships: [];
+      };
+      contact_wallet: {
+        Row: {
+          id: string;
+          owner_id: string;
+          profile_user_id: string;
+          username: string;
+          list_id: string | null;
+          work_category: WorkCategoryId;
+          work_nature: WorkNatureId;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          profile_user_id: string;
+          username: string;
+          list_id?: string | null;
+          work_category: WorkCategoryId;
+          work_nature: WorkNatureId;
+          created_at?: string;
+        };
+        Update: {
+          list_id?: string | null;
+          work_category?: WorkCategoryId;
+          work_nature?: WorkNatureId;
+        };
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
       record_profile_event: {
-        Args: { p_username: string; p_event_type: string; p_device_type: string; p_target: string | null };
+        Args: { p_user_id: string; p_event_type: string; p_device_type: string; p_target: string | null };
         Returns: undefined;
       };
     };
