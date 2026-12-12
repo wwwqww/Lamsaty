@@ -4,6 +4,7 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
+import { DEFAULT_FIREBASE_PROJECT_ID } from "@/lib/firebase/config";
 
 function getFirebaseApp() {
   const config = {
@@ -14,7 +15,8 @@ function getFirebaseApp() {
       process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
       "lamsaty-adb36.firebaseapp.com",
     projectId:
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "lamsaty-adb36",
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+      DEFAULT_FIREBASE_PROJECT_ID,
     storageBucket:
       process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
       "lamsaty-adb36.firebasestorage.app",

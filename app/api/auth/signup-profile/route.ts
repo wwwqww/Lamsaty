@@ -1,6 +1,9 @@
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { NextResponse, type NextRequest } from "next/server";
-import { getFirebaseAdminAuth } from "@/lib/firebase/admin";
+import {
+  getFirebaseAdminAuth,
+  getFirebaseAdminConfigurationError,
+} from "@/lib/firebase/admin";
 
 function isInvalidAuthToken(reason: unknown) {
   const code =
@@ -33,6 +36,10 @@ export async function POST(request: NextRequest) {
   const fullName = body.fullName.trim().slice(0, 100);
   if (!fullName) return NextResponse.json({ error: "Enter your name." }, { status: 400 });
 
+  const configurationError = getFirebaseAdminConfigurationError();
+  if (configurationError) {
+    return NextResponse.json({ error: configurationError }, { status: 503 });
+  }
   const auth = getFirebaseAdminAuth();
   let decoded: DecodedIdToken;
   try {

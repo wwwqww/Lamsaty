@@ -1,6 +1,9 @@
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { NextResponse, type NextRequest } from "next/server";
-import { getFirebaseAdminAuth } from "@/lib/firebase/admin";
+import {
+  getFirebaseAdminAuth,
+  getFirebaseAdminConfigurationError,
+} from "@/lib/firebase/admin";
 import { provisionPendingProfile } from "@/lib/firebase/profiles";
 import { SESSION_COOKIE_NAME, SESSION_DURATION_MS } from "@/lib/firebase/session";
 
@@ -25,6 +28,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "A Firebase ID token is required." }, { status: 400 });
   }
 
+  const configurationError = getFirebaseAdminConfigurationError();
+  if (configurationError) {
+    return NextResponse.json({ error: configurationError }, { status: 503 });
+  }
   const auth = getFirebaseAdminAuth();
   let decoded: DecodedIdToken;
   try {
