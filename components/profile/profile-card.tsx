@@ -102,9 +102,9 @@ export function ProfileCard({
   useEffect(() => {
     if (pageViewTracked.current) return;
     pageViewTracked.current = true;
-    void recordProfileEvent(profile.user_id, "page_view", deviceType())
+    void recordProfileEvent(profile.username, "page_view", deviceType())
       .catch((reason: unknown) => console.error("Could not record profile view.", reason));
-  }, [profile.user_id, profile.username]);
+  }, [profile.username]);
 
   useEffect(() => {
     const url = `${window.location.origin}/${profile.username}`;
@@ -158,7 +158,7 @@ export function ProfileCard({
       anchor.download = `${profile.username}.vcf`;
       anchor.click();
       URL.revokeObjectURL(anchor.href);
-      void recordProfileEvent(profile.user_id, "contact_save", deviceType())
+      void recordProfileEvent(profile.username, "contact_save", deviceType())
         .catch((reason: unknown) => console.error("Could not record contact save.", reason));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : text.error);
@@ -225,7 +225,7 @@ export function ProfileCard({
             return (
               <a key={link.kind} href={hrefFor(link.kind, link.value)} target={link.kind === "call" || link.kind === "email" ? undefined : "_blank"}
                 rel={link.kind === "call" || link.kind === "email" ? undefined : "noreferrer"}
-                onClick={() => void recordProfileEvent(profile.user_id, "button_click", deviceType(), link.kind)
+                onClick={() => void recordProfileEvent(profile.username, "button_click", deviceType(), link.kind)
                   .catch((reason: unknown) => console.error("Could not record profile link click.", reason))}
                 className={`flex min-h-14 items-center gap-3 rounded-xl px-4 ${action ? "bg-white shadow-sm" : "border border-current/10"} ${profile.theme_template === "dark" ? "bg-white/5" : ""}`}>
                 <Icon size={20} style={{ color: profile.theme_color }} aria-hidden="true" />

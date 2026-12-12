@@ -1,61 +1,60 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import { getCurrentUser } from "@/lib/firebase/session";
 import { ContactWallet } from "@/components/dashboard/contact-wallet";
 import type { WalletContactView, WalletList } from "@/types/wallet";
+import { readProfile } from "@/lib/firebase/profiles";
 
 export const dynamic = "force-dynamic";
 
 export default async function ContactWalletPage() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) redirect("/login");
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
 
-  const [listsResult, contactsResult] = await Promise.all([
-    supabase.from("contact_lists").select("id,name").eq("owner_id", user.id).order("created_at"),
-    supabase
-      .from("contact_wallet")
-      .select("id,profile_user_id,username,list_id,work_category,work_nature")
-      .eq("owner_id", user.id)
-      .order("created_at", { ascending: false }),
+  const db = getFirebaseAdminDb();
+  const userRef = db.collection("users").doc(user.uid);
+  const [listsSnapshot, contactsSnapshot] = await Promise.all([
+    userRef.collection("contactLists").orderBy("created_at").get(),
+    userRef.collection("contacts").orderBy("created_at", "desc").get(),
   ]);
-  if (listsResult.error) throw new Error(`Could not load contact lists: ${listsResult.error.message}`);
-  if (contactsResult.error) throw new Error(`Could not load contacts: ${contactsResult.error.message}`);
-
-  const userIds = [...new Set((contactsResult.data ?? []).map((contact) => contact.profile_user_id))];
-  const [profilesResult, linksResult] = userIds.length
-    ? await Promise.all([
-        supabase
-          .from("profiles")
-          .select("user_id,full_name,job_title,company,bio,photo_url,is_published")
-          .in("user_id", userIds),
-        supabase
-          .from("links")
-          .select("user_id,kind,value")
-          .in("user_id", userIds)
-          .order("sort_order"),
-      ])
-    : [
-        { data: [], error: null },
-        { data: [], error: null },
-      ];
-  if (profilesResult.error) throw new Error(`Could not load contact profiles: ${profilesResult.error.message}`);
-  if (linksResult.error) throw new Error(`Could not load contact links: ${linksResult.error.message}`);
-
-  const profiles = new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile]));
-  const links = linksResult.data ?? [];
-  const contacts: WalletContactView[] = (contactsResult.data ?? []).map((contact) => ({
-    ...contact,
-    profile: profiles.get(contact.profile_user_id) ?? null,
-    links: links
-      .filter((link) => link.user_id === contact.profile_user_id)
-      .map((link) => ({ kind: link.kind, value: link.value })),
+  const lists: WalletList[] = listsSnapshot.docs.map((document) => ({
+    id: document.id,
+    name: document.get("name"),
+  }));
+  const contacts = await Promise.all(contactsSnapshot.docs.map(async (document) => {
+    const data = document.data();
+    const profileUid = document.id;
+    const profileSnapshot = await db.collection("profiles").doc(profileUid).get();
+    const profileData = profileSnapshot.data();
+    const profile = profileData && profileData.is_published === true
+      ? readProfile(profileData, profileUid)
+      : null;
+    const linksSnapshot = profile
+      ? await db.collection("profiles").doc(profileUid).collection("links").orderBy("sort_order").get()
+      : null;
+    return {
+      id: document.id,
+      profile_user_id: profileUid,
+      username: data.username,
+      list_id: data.list_id ?? null,
+      work_category: data.work_category,
+      work_nature: data.work_nature,
+      profile: profile
+        ? {
+            full_name: profile.full_name,
+            job_title: profile.job_title,
+            company: profile.company,
+            bio: profile.bio,
+            photo_url: profile.photo_url,
+            is_published: profile.is_published,
+          }
+        : null,
+      links: linksSnapshot?.docs.map((link) => ({
+        kind: link.get("kind"),
+        value: link.get("value"),
+      })) ?? [],
+    } satisfies WalletContactView;
   }));
 
-  return (
-    <ContactWallet
-      ownerId={user.id}
-      initialLists={(listsResult.data ?? []) as WalletList[]}
-      initialContacts={contacts}
-    />
-  );
+  return <ContactWallet initialLists={lists} initialContacts={contacts} />;
 }

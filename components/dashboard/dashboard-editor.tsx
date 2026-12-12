@@ -4,9 +4,10 @@ import Link from "next/link";
 import Image from "next/image";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getFirebaseAuth, getFirebaseStorage } from "@/lib/firebase/client";
 import { compressImage } from "@/lib/image";
-import { saveProfile, deleteGalleryItem, type ProfileFormData } from "@/app/actions/profile";
+import { addGalleryItem, saveProfile, deleteGalleryItem, type ProfileFormData } from "@/app/actions/profile";
 import type { GalleryItem, LinkKind, Profile, ProfileLink } from "@/types/profile";
 import { workCategories, workNatures } from "@/lib/work-taxonomy";
 
@@ -61,22 +62,19 @@ export function DashboardEditor({
     setBusyImage(true);
     try {
       if (kind === "gallery" && profile.plan !== "premium") throw new Error("Gallery uploads require the Premium plan.");
-      const supabase = createClient();
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError || !user) throw new Error("Your session expired. Please sign in again.");
+      const user = getFirebaseAuth().currentUser;
+      if (!user || !user.emailVerified) throw new Error("Your session expired. Please sign in again.");
       const blob = await compressImage(file, kind === "gallery" ? 1600 : 1000);
-      const path = `${user.id}/${kind === "gallery" ? "gallery" : "profile"}/${crypto.randomUUID()}.webp`;
-      const { error: uploadError } = await supabase.storage.from("profile-media").upload(path, blob, { contentType: "image/webp", cacheControl: "31536000" });
-      if (uploadError) throw new Error(`Image upload failed: ${uploadError.message}`);
-      const { data } = supabase.storage.from("profile-media").getPublicUrl(path);
-      if (kind === "photo") setProfile((current) => ({ ...current, photo_url: data.publicUrl }));
-      if (kind === "logo") setProfile((current) => ({ ...current, logo_url: data.publicUrl }));
+      if (blob.size >= 5 * 1024 * 1024) throw new Error("The compressed image must be smaller than 5 MB.");
+      const path = `${user.uid}/${kind === "gallery" ? "gallery" : "profile"}/${crypto.randomUUID()}.webp`;
+      const imageRef = ref(getFirebaseStorage(), path);
+      await uploadBytes(imageRef, blob, { contentType: "image/webp", cacheControl: "public,max-age=31536000" });
+      const imageUrl = await getDownloadURL(imageRef);
+      if (kind === "photo") setProfile((current) => ({ ...current, photo_url: imageUrl }));
+      if (kind === "logo") setProfile((current) => ({ ...current, logo_url: imageUrl }));
       if (kind === "gallery") {
-        const { data: inserted, error } = await supabase.from("gallery_items").insert({
-          user_id: user.id, image_url: data.publicUrl, alt_text: file.name.replace(/\.[^.]+$/, ""), sort_order: gallery.length,
-        }).select("id,user_id,image_url,alt_text,sort_order").single();
-        if (error) throw new Error(`Could not add gallery image: ${error.message}`);
-        setGallery((current) => [...current, inserted as GalleryItem]);
+        const inserted = await addGalleryItem(imageUrl, file.name.replace(/\.[^.]+$/, ""));
+        setGallery((current) => [...current, inserted]);
       }
       setMessage("Image uploaded. Save your profile to publish profile photo or logo changes.");
     } catch (reason) {
@@ -112,9 +110,15 @@ export function DashboardEditor({
   }
 
   async function signOut() {
-    const { error } = await createClient().auth.signOut();
-    if (error) setMessage(`Could not sign out: ${error.message}`);
-    else router.push("/login");
+    try {
+      const response = await fetch("/api/auth/session", { method: "DELETE" });
+      if (!response.ok) throw new Error("Could not clear the server session.");
+      await getFirebaseAuth().signOut();
+      router.push("/login");
+      router.refresh();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not sign out.");
+    }
   }
 
   return (

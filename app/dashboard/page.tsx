@@ -1,39 +1,58 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import { getCurrentUser } from "@/lib/firebase/session";
+import { readProfile } from "@/lib/firebase/profiles";
 import { DashboardEditor } from "@/components/dashboard/dashboard-editor";
-import type { GalleryItem, Profile, ProfileLink } from "@/types/profile";
+import type { GalleryItem, ProfileLink } from "@/types/profile";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) redirect("/login");
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const db = getFirebaseAdminDb();
+  const profileRef = db.collection("profiles").doc(user.uid);
+  const profileSnapshot = await profileRef.get();
+  if (!profileSnapshot.exists) throw new Error("Your profile could not be found. Please sign out and sign in again.");
+  const profile = readProfile(profileSnapshot.data()!, user.uid);
 
-  const { data: profile, error: profileError } = await supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle();
-  if (profileError) throw new Error(`Could not load your profile: ${profileError.message}`);
-  if (!profile) throw new Error("Your profile could not be found. Please sign out and sign in again.");
-
-  const [linksResult, galleryResult] = await Promise.all([
-    supabase.from("links").select("id,user_id,kind,value,sort_order").eq("user_id", user.id).order("sort_order"),
-    supabase.from("gallery_items").select("id,user_id,image_url,alt_text,sort_order").eq("user_id", user.id).order("sort_order"),
+  const [linksSnapshot, gallerySnapshot] = await Promise.all([
+    profileRef.collection("links").orderBy("sort_order").get(),
+    profileRef.collection("gallery").orderBy("sort_order").get(),
   ]);
-  if (linksResult.error) throw new Error(`Could not load profile links: ${linksResult.error.message}`);
-  if (galleryResult.error) throw new Error(`Could not load gallery: ${galleryResult.error.message}`);
+  const links = linksSnapshot.docs.map((document) => {
+    const data = document.data();
+    return {
+      id: document.id, user_id: user.uid, kind: data.kind, value: data.value, sort_order: data.sort_order,
+    } as ProfileLink;
+  });
+  const gallery = gallerySnapshot.docs.map((document) => {
+    const data = document.data();
+    return {
+      id: document.id, user_id: user.uid, image_url: data.image_url, alt_text: data.alt_text, sort_order: data.sort_order,
+    } as GalleryItem;
+  });
 
   const since = new Date();
   since.setDate(since.getDate() - 29);
   since.setHours(0, 0, 0, 0);
-  const { data: events, error: eventsError } = profile.plan === "premium"
-    ? await supabase.from("visits").select("event_type,target,occurred_at").eq("user_id", user.id).gte("occurred_at", since.toISOString()).order("occurred_at")
-    : { data: [], error: null };
-  if (eventsError) throw new Error(`Could not load stats: ${eventsError.message}`);
+  const eventsSnapshot = profile.plan === "premium"
+    ? await profileRef.collection("events").where("occurred_at", ">=", since).orderBy("occurred_at").get()
+    : null;
+  const events = eventsSnapshot?.docs.map((document) => {
+    const data = document.data();
+    return {
+      event_type: data.event_type,
+      target: data.target ?? null,
+      occurred_at: data.occurred_at.toDate().toISOString(),
+    };
+  }) ?? [];
 
   return <DashboardEditor
-    initialProfile={profile as Profile}
-    initialLinks={(linksResult.data ?? []) as ProfileLink[]}
-    initialGallery={(galleryResult.data ?? []) as GalleryItem[]}
-    events={events ?? []}
-    isAdmin={user.app_metadata?.role === "admin"}
+    initialProfile={profile}
+    initialLinks={links}
+    initialGallery={gallery}
+    events={events}
+    isAdmin={user.admin === true}
   />;
 }

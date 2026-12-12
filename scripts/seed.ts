@@ -1,15 +1,24 @@
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "../types/database";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth, type UserRecord } from "firebase-admin/auth";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID;
+const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, "\n");
 const password = process.env.DEMO_PASSWORD;
-if (!supabaseUrl || !serviceRoleKey) throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before seeding.");
+if (!projectId || !clientEmail || !privateKey) {
+  throw new Error("Set FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL, and FIREBASE_ADMIN_PRIVATE_KEY.");
+}
+if (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID !== projectId) {
+  throw new Error("Firebase Admin and web project IDs must match.");
+}
 if (!password || password.length < 12) throw new Error("Set DEMO_PASSWORD to a password with at least 12 characters.");
 
-const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
+const app = getApps()[0] ?? initializeApp({
+  credential: cert({ projectId, clientEmail, privateKey }),
 });
+const auth = getAuth(app);
+const db = getFirestore(app);
 
 const demos = [
   {
@@ -56,49 +65,71 @@ const demos = [
   },
 ];
 
-async function findOrCreateUser(email: string, username: string, fullName: string) {
-  const { data: users, error: listError } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  if (listError) throw new Error(`Could not list auth users: ${listError.message}`);
-  const existing = users.users.find((user) => user.email === email);
-  if (existing) {
-    const { error } = await supabase.auth.admin.updateUserById(existing.id, {
-      password, email_confirm: true, user_metadata: { username, full_name: fullName },
-    });
-    if (error) throw new Error(`Could not update ${email}: ${error.message}`);
-    return existing.id;
+async function findOrCreateUser(email: string, fullName: string) {
+  let user: UserRecord | undefined;
+  try {
+    user = await auth.getUserByEmail(email);
+  } catch (reason) {
+    const code =
+      reason && typeof reason === "object" && "code" in reason && typeof reason.code === "string"
+        ? reason.code
+        : undefined;
+    if (code !== "auth/user-not-found") throw reason;
   }
-  const { data, error } = await supabase.auth.admin.createUser({
-    email, password, email_confirm: true, user_metadata: { username, full_name: fullName },
+
+  if (user) {
+    const updated = await auth.updateUser(user.uid, {
+      password, emailVerified: true, displayName: fullName,
+    });
+    return updated.uid;
+  }
+  const created = await auth.createUser({
+    email, password, emailVerified: true, displayName: fullName,
   });
-  if (error) throw new Error(`Could not create ${email}: ${error.message}`);
-  return data.user.id;
+  return created.uid;
 }
 
 for (const demo of demos) {
-  const userId = await findOrCreateUser(demo.email, demo.username, demo.full_name);
-  const { error: profileError } = await supabase.from("profiles").upsert({
-    user_id: userId,
-    username: demo.username,
-    full_name: demo.full_name,
-    job_title: demo.job_title,
-    company: demo.company,
-    bio: demo.bio,
-    plan: demo.plan,
-    theme_template: demo.theme_template,
-    theme_color: demo.theme_color,
-    language: demo.language,
-    services: demo.services,
-    is_published: true,
-    work_category: demo.work_category,
-    work_nature: demo.work_nature,
+  const uid = await findOrCreateUser(demo.email, demo.full_name);
+  const profileRef = db.collection("profiles").doc(uid);
+  const usernameRef = db.collection("usernames").doc(demo.username);
+  await db.runTransaction(async (transaction) => {
+    const usernameSnapshot = await transaction.get(usernameRef);
+    if (usernameSnapshot.exists && usernameSnapshot.get("uid") !== uid) {
+      throw new Error(`Username ${demo.username} is already reserved by another account.`);
+    }
+    transaction.set(usernameRef, { uid, updated_at: FieldValue.serverTimestamp() });
+    transaction.set(profileRef, {
+      user_id: uid,
+      username: demo.username,
+      full_name: demo.full_name,
+      job_title: demo.job_title,
+      company: demo.company,
+      bio: demo.bio,
+      photo_url: null,
+      logo_url: null,
+      plan: demo.plan,
+      theme_template: demo.theme_template,
+      theme_color: demo.theme_color,
+      language: demo.language,
+      services: demo.services,
+      is_published: true,
+      work_category: demo.work_category,
+      work_nature: demo.work_nature,
+      updated_at: FieldValue.serverTimestamp(),
+      created_at: FieldValue.serverTimestamp(),
+    }, { merge: true });
   });
-  if (profileError) throw new Error(`Could not seed profile ${demo.username}: ${profileError.message}`);
-  const { error: deleteError } = await supabase.from("links").delete().eq("user_id", userId);
-  if (deleteError) throw new Error(`Could not replace links for ${demo.username}: ${deleteError.message}`);
-  const { error: linksError } = await supabase.from("links").insert(
-    demo.links.map((link, sort_order) => ({ ...link, user_id: userId, sort_order })),
-  );
-  if (linksError) throw new Error(`Could not seed links for ${demo.username}: ${linksError.message}`);
+
+  const linksRef = profileRef.collection("links");
+  const existingLinks = await linksRef.get();
+  const batch = db.batch();
+  existingLinks.docs.forEach((document) => batch.delete(document.ref));
+  demo.links.forEach((link, sort_order) => {
+    const linkRef = linksRef.doc(link.kind);
+    batch.set(linkRef, { ...link, user_id: uid, sort_order });
+  });
+  await batch.commit();
 }
 
 console.log("Seeded two published demo profiles. Both accounts use DEMO_PASSWORD.");

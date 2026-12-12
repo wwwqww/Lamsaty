@@ -1,30 +1,41 @@
 "use server";
 
+import { FieldValue } from "firebase-admin/firestore";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-
-async function requireAdmin() {
-  const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user || user.app_metadata?.role !== "admin") throw new Error("Administrator access is required.");
-  return supabase;
-}
+import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import { requireAdmin } from "@/lib/firebase/session";
 
 export async function createOrder(input: { customer_id: string; quantity: number; card_type: "pvc" | "metal" | "wood" }) {
-  const supabase = await requireAdmin();
-  if (!input.customer_id || !Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 10000) {
+  await requireAdmin();
+  if (!input.customer_id || input.customer_id.includes("/") || input.customer_id.length > 1500 ||
+      !Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 10000) {
     throw new Error("Choose a customer and a quantity between 1 and 10,000.");
   }
   if (!["pvc", "metal", "wood"].includes(input.card_type)) throw new Error("Choose a valid card type.");
-  const { error } = await supabase.from("orders").insert({ ...input, status: "new" });
-  if (error) throw new Error(`Could not create order: ${error.message}`);
+
+  const db = getFirebaseAdminDb();
+  const customer = await db.collection("profiles").doc(input.customer_id).get();
+  if (!customer.exists) throw new Error("The selected customer does not exist.");
+  const orderRef = db.collection("orders").doc();
+  await orderRef.set({
+    customer_id: input.customer_id,
+    quantity: input.quantity,
+    card_type: input.card_type,
+    status: "new",
+    created_at: FieldValue.serverTimestamp(),
+    updated_at: FieldValue.serverTimestamp(),
+  });
   revalidatePath("/admin");
 }
 
 export async function updateOrderStatus(orderId: string, status: "new" | "printing" | "shipped" | "delivered") {
-  const supabase = await requireAdmin();
+  await requireAdmin();
+  if (!/^[A-Za-z0-9_-]+$/.test(orderId)) throw new Error("Invalid order.");
   if (!["new", "printing", "shipped", "delivered"].includes(status)) throw new Error("Choose a valid order status.");
-  const { error } = await supabase.from("orders").update({ status }).eq("id", orderId);
-  if (error) throw new Error(`Could not update order: ${error.message}`);
+
+  const orderRef = getFirebaseAdminDb().collection("orders").doc(orderId);
+  const order = await orderRef.get();
+  if (!order.exists) throw new Error("Order not found.");
+  await orderRef.update({ status, updated_at: FieldValue.serverTimestamp() });
   revalidatePath("/admin");
 }

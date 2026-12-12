@@ -1,19 +1,17 @@
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getPublishedProfile } from "@/lib/firebase/profiles";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 export const alt = "Digital business card";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 export default async function OpenGraphImage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
-  const supabase = await createClient();
-  const { data: profile, error } = await supabase.from("profiles").select("full_name,job_title,company,theme_color")
-    .eq("username", username.toLowerCase()).eq("is_published", true).maybeSingle();
-  if (error) throw new Error(`Could not load profile for Open Graph image: ${error.message}`);
-  if (!profile) notFound();
+  const result = await getPublishedProfile(username);
+  if (!result) notFound();
+  const { profile } = result;
   const name = profile.full_name || "Digital business card";
   const role = [profile.job_title, profile.company].filter(Boolean).join(" · ");
   return new ImageResponse(

@@ -1,0 +1,91 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function published(uid) {
+      return exists(/databases/$(database)/documents/profiles/$(uid))
+        && get(/databases/$(database)/documents/profiles/$(uid)).data.is_published == true;
+    }
+
+    function premiumPublished(uid) {
+      return published(uid)
+        && get(/databases/$(database)/documents/profiles/$(uid)).data.plan == 'premium';
+    }
+
+    function validPublication(data) {
+      return data.is_published != true
+        || (data.work_category is string && data.work_category != ''
+          && data.work_nature is string && data.work_nature != '');
+    }
+
+    match /profiles/{uid} {
+      allow read: if isOwner(uid) || resource.data.is_published == true;
+      allow create: if isOwner(uid)
+        && request.resource.data.user_id == uid
+        && request.resource.data.plan == 'free'
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[a-zA-Z0-9][a-zA-Z0-9_-]{2,29}$')
+        && validPublication(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+      allow update: if isOwner(uid)
+        && request.resource.data.user_id == resource.data.user_id
+        && (isAdmin() || request.resource.data.plan == resource.data.plan)
+        && validPublication(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+      allow delete: if isAdmin();
+
+      match /links/{linkId} {
+        allow read: if isOwner(uid) || published(uid);
+        allow create, update, delete: if isOwner(uid);
+      }
+
+      match /gallery/{itemId} {
+        allow read: if isOwner(uid) || premiumPublished(uid);
+        allow create, update, delete: if isOwner(uid) && premiumPublished(uid);
+      }
+
+      match /events/{eventId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+
+    match /usernames/{username} {
+      allow read: if true;
+      allow create, update: if isOwner(request.resource.data.uid)
+        && getAfter(/databases/$(database)/documents/profiles/$(request.resource.data.uid)).data.username == username;
+      allow delete: if isOwner(resource.data.uid)
+        && getAfter(/databases/$(database)/documents/profiles/$(resource.data.uid)).data.username != username;
+    }
+
+    match /users/{uid}/contactLists/{listId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /users/{uid}/contacts/{profileUid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.customer_id == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

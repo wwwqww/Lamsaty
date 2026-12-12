@@ -1,29 +1,41 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import { getCurrentUser } from "@/lib/firebase/session";
 import { AdminPanel, type AdminOrder, type AdminUser } from "@/components/admin/admin-panel";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) redirect("/login");
-  if (user.app_metadata?.role !== "admin") redirect("/dashboard");
-
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.admin !== true) redirect("/dashboard");
+  const db = getFirebaseAdminDb();
   const [profilesResult, ordersResult] = await Promise.all([
-    supabase.from("profiles").select("user_id,username,full_name,plan,created_at").order("created_at", { ascending: false }),
-    supabase.from("orders").select("id,customer_id,quantity,card_type,status,created_at").order("created_at", { ascending: false }),
+    db.collection("profiles").orderBy("created_at", "desc").get(),
+    db.collection("orders").orderBy("created_at", "desc").get(),
   ]);
-  if (profilesResult.error) throw new Error(`Could not load users: ${profilesResult.error.message}`);
-  if (ordersResult.error) throw new Error(`Could not load orders: ${ordersResult.error.message}`);
-  const profiles = (profilesResult.data ?? []) as AdminUser[];
+  const profiles = profilesResult.docs.map((document) => {
+    const data = document.data();
+    return {
+      user_id: document.id,
+      username: data.username,
+      full_name: data.full_name,
+      plan: data.plan,
+      created_at: data.created_at.toDate().toISOString(),
+    } as AdminUser;
+  });
   const names = new Map(profiles.map((profile) => [profile.user_id, profile]));
-  const orders = (ordersResult.data ?? []).map((order) => ({
-    ...order,
-    username: names.get(order.customer_id)?.username ?? "Unknown",
-    customer_name: names.get(order.customer_id)?.full_name ?? "",
-  })) as AdminOrder[];
+  const orders = ordersResult.docs.map((document) => {
+    const order = document.data();
+    return {
+      id: document.id,
+      ...order,
+      created_at: order.created_at.toDate().toISOString(),
+      username: names.get(order.customer_id)?.username ?? "Unknown",
+      customer_name: names.get(order.customer_id)?.full_name ?? "",
+    } as AdminOrder;
+  });
 
   return (
     <main className="min-h-screen px-4 py-6 sm:px-8">

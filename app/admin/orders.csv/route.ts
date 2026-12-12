@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import { getCurrentUser } from "@/lib/firebase/session";
 
 function csvCell(value: string | number) {
   let text = String(value);
@@ -8,23 +9,33 @@ function csvCell(value: string | number) {
 }
 
 export async function GET() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (user.app_metadata?.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.admin !== true) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
+  const db = getFirebaseAdminDb();
   const [ordersResult, profilesResult] = await Promise.all([
-    supabase.from("orders").select("id,customer_id,quantity,card_type,status,created_at").order("created_at", { ascending: false }),
-    supabase.from("profiles").select("user_id,username,full_name"),
+    db.collection("orders").orderBy("created_at", "desc").get(),
+    db.collection("profiles").get(),
   ]);
-  if (ordersResult.error) throw new Error(`Could not export orders: ${ordersResult.error.message}`);
-  if (profilesResult.error) throw new Error(`Could not export customers: ${profilesResult.error.message}`);
-  const customers = new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile]));
+  const customers = new Map(profilesResult.docs.map((profile) => [
+    profile.id,
+    { username: profile.get("username") as string, full_name: profile.get("full_name") as string },
+  ]));
   const rows = [
     ["Order ID", "Customer", "Username", "Quantity", "Card type", "Status", "Created at"],
-    ...(ordersResult.data ?? []).map((order) => {
+    ...ordersResult.docs.map((document) => {
+      const order = document.data();
       const customer = customers.get(order.customer_id);
-      return [order.id, customer?.full_name ?? "", customer?.username ?? "", order.quantity, order.card_type, order.status, order.created_at];
+      return [
+        document.id,
+        customer?.full_name ?? "",
+        customer?.username ?? "",
+        order.quantity,
+        order.card_type,
+        order.status,
+        order.created_at.toDate().toISOString(),
+      ];
     }),
   ];
   const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;

@@ -1,0 +1,49 @@
+# نقل موقع Lamsaty إلى Firebase
+
+## الحالة والنطاق
+
+نُقلت شيفرة الموقع إلى Firebase Web SDK وFirebase Admin SDK. يبقى Next.js على Vercel، ويُستخدم مشروع Firebase نفسه الخاص بتطبيق Flutter. أُزيلت اعتمادات Supabase من موقع Next.js، لكن ملفات `supabase/migrations/` محفوظة كمرجع فقط.
+
+اعتمد التنفيذ مخطط Firestore المقترح أدناه، ويفترض بدء حسابات جديدة على Firebase Auth. حسابات Supabase وكلمات مرورها وبياناتها **لم تُنقل**؛ لن يتمكن أصحابها من تسجيل الدخول إلى الموقع حتى تُنفّذ لهم عملية ترحيل مستقلة.
+
+لم يُعدّل مشروع Flutter في هذه الشجرة. يجب أن يقرأ/يكتب التطبيق والموقع العقد نفسه، ولا سيما `profiles/{uid}`, `usernames/{username}`, `profiles/{uid}/links/{kind}`, `profiles/{uid}/gallery/{itemId}`, ومحفظة `users/{uid}`.
+
+## ما تم تنفيذه
+
+- تسجيل البريد وكلمة المرور، تأكيد البريد، تسجيل الدخول، تسجيل الخروج، واستعادة كلمة المرور عبر Firebase Auth. لا توجد واجهة Google OAuth أو مصادقة هاتف.
+- جلسة خادمية في cookie من نوع `httpOnly`، تُنشأ بعد التحقق من Firebase ID token وبريد موثّق. الصفحات والإجراءات الخادمية تتحقق من الجلسة؛ لم يعد هناك middleware يثق بوجود cookie فقط.
+- إنشاء الملف وحجز اسم المستخدم بمعاملة ذرية؛ يحتفظ Firebase Auth مؤقتًا بالاسم المختار حتى تأكيد البريد. لا يستطيع المستخدم تغيير الخطة أو تسجيل أحداث نيابة عن UID آخر.
+- قراءة وكتابة صفحات الملف الشخصي العامة، لوحة التحكم، صور Cloud Storage، الإحصاءات، المحفظة، الطلبات ولوحة الإدارة عبر Firebase.
+- دور الإدارة هو custom claim باسم `admin: true`؛ يُمنح من أداة خادمية محلية، وليس من بيانات يحررها المستخدم.
+- قواعد Firestore وStorage وإعداد Firebase CLI في `firebase.json`.
+
+## عقد المستندات
+
+- `profiles/{uid}`: `user_id`, `username`, `full_name`, `job_title`, `company`, `bio`, `photo_url`, `logo_url`, `theme_template`, `theme_color`, `language`, `services`, `plan`, `is_published`, `work_category`, `work_nature`, `created_at`, `updated_at`.
+- `usernames/{normalizedUsername}`: `uid` وحقل توقيت؛ يضمن الحجز الذري للمعرّف.
+- `profiles/{uid}/links/{kind}`: `kind`, `value`, `sort_order`, `user_id`.
+- `profiles/{uid}/gallery/{itemId}`: `image_url`, `alt_text`, `sort_order`, `user_id`.
+- `profiles/{uid}/events/{eventId}`: `event_type`, `device_type`, `target`, `occurred_at`. الكتابة عبر الخادم فقط.
+- `users/{uid}/contactLists/{listId}` و`users/{uid}/contacts/{profileUid}` للمحفظة.
+- `orders/{orderId}`: `customer_id`, `quantity`, `card_type`, `status`, `created_at`, `updated_at`.
+
+Firebase Auth UID هو المعرّف المشترك بين التطبيق والموقع. تستخدم روابط التخزين المسارات `{uid}/profile/{file}` و`{uid}/gallery/{file}`.
+
+## الإعداد والنشر
+
+1. انسخ `.env.example` إلى `.env.local` واملأ إعدادات الويب. القيم `NEXT_PUBLIC_FIREBASE_*` عامة بطبيعتها. أضف اعتماد Admin كمتغيرات خادمية فقط: `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`. لا تضع المفتاح الخاص في متغير `NEXT_PUBLIC_*` ولا ترسله إلى المحادثة.
+2. في Firebase Console فعّل Email/Password، وأضف نطاقات الموقع وVercel إلى Authorized domains، واضبط قوالب التحقق وإعادة تعيين كلمة المرور لاستخدام معالج الإجراء المخصص `https://<domain>/auth/callback`. أنشئ Firestore وStorage في المشروع نفسه الذي يستخدمه تطبيق Flutter.
+3. انشر القواعد والفهارس من جذر المشروع باستخدام Firebase CLI: `npx firebase-tools deploy --project lamsaty-adb36 --only firestore,storage`.
+4. أضف متغيرات الويب العامة ومتغيرات Admin السرية إلى بيئة Vercel (Preview وProduction بحسب الحاجة).
+5. امنح حساب الإدارة claim بعد إنشاء حسابه والتحقق من بريده، باستخدام UID من Firebase Auth: `npm run set-admin -- <firebase-auth-uid>`. سجّل الخروج والدخول كي تُحدّث مطالبة ID token.
+6. شغّل `npm run typecheck`, `npm run lint`, `npm run build`، ثم اختبر التسجيل والتحقق والدخول والملف العام والرفع والمحفظة وصلاحيات الإدارة على بيئة معاينة.
+
+لإنشاء بيانات العرض محليًا: ضع `DEMO_PASSWORD` بطول 12 محرفًا على الأقل في `.env.local` ثم شغّل `npm run seed`. ينشئ الأمر حسابين تجريبيين على Firebase؛ لا تشغّله على بيانات إنتاجية دون مراجعة.
+
+## ملاحظات أمنية وتشغيلية
+
+- Firebase Admin SDK يتجاوز قواعد Firestore؛ لذلك تتحقق كل Server Action وRoute Handler من الجلسة، وتتحقق عمليات الإدارة من custom claim.
+- لا يُستخدم فحص cookie في middleware كبديل عن التحقق الخادمي. cookie الجلسة `httpOnly`, `SameSite=Lax` وتنتهي بعد خمسة أيام.
+- قواعد Firestore لا ترشّح نتائج الاستعلامات؛ يجب أن تظل استعلامات Flutter متوافقة مع القواعد المنشورة.
+- صلاحيات تحديث الخطة محصورة بالخادم/الإدارة، وأحداث التحليلات لا تقبل UID من العميل.
+- حفظ `supabase/migrations/` مؤقتًا مقصود للمرجعية. لا تُحذف قواعد البيانات أو البيانات القديمة تلقائيًا؛ لا توجد عملية مزامنة أو رجوع بين Supabase وFirebase.

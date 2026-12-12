@@ -1,0 +1,35 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function published(uid) {
+      return firestore.exists(/databases/(default)/documents/profiles/$(uid))
+        && firestore.get(/databases/(default)/documents/profiles/$(uid)).data.is_published == true;
+    }
+
+    function premiumPublished(uid) {
+      return published(uid)
+        && firestore.get(/databases/(default)/documents/profiles/$(uid)).data.plan == 'premium';
+    }
+
+    match /{uid}/profile/{fileName} {
+      allow read: if signedInAs(uid) || published(uid);
+      allow create, update: if signedInAs(uid)
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType == 'image/webp';
+      allow delete: if signedInAs(uid);
+    }
+
+    match /{uid}/gallery/{fileName} {
+      allow read: if signedInAs(uid) || premiumPublished(uid);
+      allow create, update: if signedInAs(uid)
+        && premiumPublished(uid)
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType == 'image/webp';
+      allow delete: if signedInAs(uid);
+    }
+  }
+}

@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import {
+  createContactList,
+  moveContact as moveWalletContact,
+  removeContact as removeWalletContact,
+} from "@/app/actions/wallet";
 import { workCategories, workNatures } from "@/lib/work-taxonomy";
 import type { WalletContactView, WalletList } from "@/types/wallet";
 
 const inputClass = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-600";
 
 export function ContactWallet({
-  ownerId,
   initialLists,
   initialContacts,
 }: {
-  ownerId: string;
   initialLists: WalletList[];
   initialContacts: WalletContactView[];
 }) {
@@ -53,13 +55,8 @@ export function ContactWallet({
     setBusy(true);
     setMessage("");
     try {
-      const { data, error } = await createClient()
-        .from("contact_lists")
-        .insert({ owner_id: ownerId, name })
-        .select("id,name")
-        .single();
-      if (error) throw new Error(error.message);
-      setLists((current) => [...current, data]);
+      const list = await createContactList(name);
+      setLists((current) => [...current, list]);
       setNewListName("");
       setMessage("List created.");
     } catch (reason) {
@@ -73,12 +70,7 @@ export function ContactWallet({
     setBusy(true);
     setMessage("");
     try {
-      const { error } = await createClient()
-        .from("contact_wallet")
-        .update({ list_id: listId || null })
-        .eq("id", contactId)
-        .eq("owner_id", ownerId);
-      if (error) throw new Error(error.message);
+      await moveWalletContact(contactId, listId);
       setContacts((current) =>
         current.map((contact) =>
           contact.id === contactId ? { ...contact, list_id: listId || null } : contact,
@@ -95,12 +87,7 @@ export function ContactWallet({
     setBusy(true);
     setMessage("");
     try {
-      const { error } = await createClient()
-        .from("contact_wallet")
-        .delete()
-        .eq("id", contactId)
-        .eq("owner_id", ownerId);
-      if (error) throw new Error(error.message);
+      await removeWalletContact(contactId);
       setContacts((current) => current.filter((contact) => contact.id !== contactId));
       setMessage("Contact removed.");
     } catch (reason) {
@@ -123,7 +110,7 @@ export function ContactWallet({
 
         <section className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
           <p className="mb-5 text-sm text-slate-600">
-            Contacts are shared with your Flutter app and identified by their Supabase account ID, not their displayed name.
+            Contacts are shared with your Flutter app and identified by their Firebase account ID, not their displayed name.
             Add contacts by scanning their QR or NFC card in the app.
           </p>
           <form onSubmit={createList} className="mb-5 flex flex-wrap gap-2">
