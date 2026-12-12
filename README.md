@@ -18,15 +18,17 @@ Mobile-first digital business cards for the Moroccan market. Each published prof
 
 2. Use the same Supabase project configured in the Flutter app. In its SQL Editor, run the migrations in order:
    [`202611120001_initial_schema.sql`](./supabase/migrations/202611120001_initial_schema.sql),
-   [`202612110001_contact_wallet.sql`](./supabase/migrations/202612110001_contact_wallet.sql), then
-   [`202612110002_shared_identity_contract.sql`](./supabase/migrations/202612110002_shared_identity_contract.sql).
+   [`202612110001_contact_wallet.sql`](./supabase/migrations/202612110001_contact_wallet.sql),
+   [`202612110002_shared_identity_contract.sql`](./supabase/migrations/202612110002_shared_identity_contract.sql), then
+   [`202612120001_auth_signup_reliability.sql`](./supabase/migrations/202612120001_auth_signup_reliability.sql).
 3. Create `.env.local` and set:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
    - `NEXT_PUBLIC_SITE_URL` (for local development, `http://localhost:3000`)
+   - `NEXT_PUBLIC_GOOGLE_SIGN_IN_ENABLED=true` only after enabling Google in Supabase
    - `DEMO_PASSWORD` (at least 12 characters, for demo seed accounts)
    - `SUPABASE_SERVICE_ROLE_KEY` only when running the local seed script; never expose it with a `NEXT_PUBLIC_` prefix or include it in Flutter.
-4. In Supabase Authentication, enable email/password and Google as providers. Add `http://localhost:3000/auth/callback` to the allowed redirect URLs. Configure the Google OAuth client ID and secret in Supabase.
+4. In Supabase Authentication, enable email/password and allow both `http://localhost:3000/auth/callback` and `https://lamsaty.vercel.app/auth/callback` as redirect URLs. Email confirmation is enabled for the current project; users must confirm their email before signing in. Google is optional; configure its client ID and secret before setting the Google sign-in flag. To expose phone OTP in Flutter, enable the phone provider and SMS delivery, then build with `--dart-define=PHONE_OTP_ENABLED=true`.
 5. Start the app:
 
    ```sh
@@ -71,8 +73,8 @@ npm run build
 
 ## Deploy to Vercel
 
-1. Push the project to a Git provider and import it into Vercel.
-2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and `NEXT_PUBLIC_SITE_URL` to Vercel's environment variables for the target environments. Use the same Supabase URL and publishable key as the Flutter app. `NEXT_PUBLIC_SITE_URL` should be the production site origin.
+1. Push the project to a Git provider and import it into Vercel. If the repository root also contains the Flutter app, set Vercel's **Root Directory** to `lamsaty.ma`; if this website folder is the repository root, use `.`. Use the Next.js framework preset and Node.js 20.9 or newer.
+2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and `NEXT_PUBLIC_SITE_URL` to Vercel's environment variables for the target environments. Use the same Supabase URL and publishable key as the Flutter app. Set `NEXT_PUBLIC_GOOGLE_SIGN_IN_ENABLED=true` only after Google is enabled in Supabase. `NEXT_PUBLIC_SITE_URL` should be the production site origin.
 3. Do not configure `SUPABASE_SERVICE_ROLE_KEY` on the deployed frontend; it is only required by the local seed script.
 4. In Supabase Authentication, set the production Site URL and allow `https://your-domain/auth/callback`. Configure Google OAuth's callback URL using the Supabase URL shown in Authentication → Providers.
 5. Deploy. Supabase remains responsible for authentication, Postgres, and public profile media; Vercel runs the Next.js application.

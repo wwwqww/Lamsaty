@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { validateUsername } from "@/lib/username";
 
+const googleSignInEnabled =
+  process.env.NEXT_PUBLIC_GOOGLE_SIGN_IN_ENABLED === "true";
+
 export function AuthForm() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("signup");
@@ -13,10 +16,11 @@ export function AuthForm() {
 
   async function submit(formData: FormData) {
     setMessage("");
+    const isSignUp = mode === "signup";
     const email = String(formData.get("email") ?? "").trim();
     const password = String(formData.get("password") ?? "");
     const username = String(formData.get("username") ?? "").trim().toLowerCase();
-    if (mode === "signup") {
+    if (isSignUp) {
       const usernameError = validateUsername(username);
       if (usernameError) {
         setMessage(usernameError);
@@ -27,14 +31,20 @@ export function AuthForm() {
     setBusy(true);
     try {
       const supabase = createClient();
-      const result = mode === "signup"
+      const result = isSignUp
         ? await supabase.auth.signUp({
           email, password,
-          options: { data: { username, full_name: String(formData.get("full_name") ?? "").trim() } },
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+            data: {
+              username,
+              full_name: String(formData.get("full_name") ?? "").trim(),
+            },
+          },
         })
         : await supabase.auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
-      if (mode === "signup" && !result.data.session) {
+      if (isSignUp && !result.data.session) {
         setMessage("Check your email to confirm your account, then sign in.");
       } else {
         router.push("/dashboard");
@@ -65,8 +75,8 @@ export function AuthForm() {
     <div className="mt-7">
       <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Account action">
         {(["signup", "login"] as const).map((item) => (
-          <button key={item} role="tab" aria-selected={mode === item} onClick={() => { setMode(item); setMessage(""); }}
-            className={`rounded-lg py-2 text-sm font-semibold ${mode === item ? "bg-white shadow-sm" : "text-slate-500"}`}>
+          <button key={item} role="tab" aria-selected={mode === item} disabled={busy} onClick={() => { setMode(item); setMessage(""); }}
+            className={`rounded-lg py-2 text-sm font-semibold disabled:opacity-60 ${mode === item ? "bg-white shadow-sm" : "text-slate-500"}`}>
             {item === "signup" ? "Create account" : "Log in"}
           </button>
         ))}
@@ -77,7 +87,7 @@ export function AuthForm() {
             <input name="full_name" autoComplete="name" required className="rounded-xl border border-slate-200 px-3 py-3" />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">Username
-            <input name="username" autoComplete="username" minLength={3} maxLength={30} pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{2,29}" required className="rounded-xl border border-slate-200 px-3 py-3" />
+            <input name="username" autoComplete="username" minLength={3} maxLength={30} required className="rounded-xl border border-slate-200 px-3 py-3" />
           </label>
         </>}
         <label className="grid gap-1.5 text-sm font-medium">Email
@@ -90,8 +100,12 @@ export function AuthForm() {
           {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Log in"}
         </button>
       </form>
-      <div className="my-4 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />OR<span className="h-px flex-1 bg-slate-200" /></div>
-      <button onClick={signInWithGoogle} className="w-full rounded-xl border border-slate-200 px-4 py-3 font-semibold">Continue with Google</button>
+      {googleSignInEnabled && (
+        <>
+          <div className="my-4 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />OR<span className="h-px flex-1 bg-slate-200" /></div>
+          <button onClick={signInWithGoogle} disabled={busy} className="w-full rounded-xl border border-slate-200 px-4 py-3 font-semibold disabled:opacity-60">Continue with Google</button>
+        </>
+      )}
       {message && <p role="status" className="mt-4 text-sm text-slate-700">{message}</p>}
     </div>
   );
