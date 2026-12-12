@@ -6,28 +6,28 @@
 
 اعتمد التنفيذ مخطط Firestore المقترح أدناه، ويفترض بدء حسابات جديدة على Firebase Auth. حسابات Supabase وكلمات مرورها وبياناتها **لم تُنقل**؛ لن يتمكن أصحابها من تسجيل الدخول إلى الموقع حتى تُنفّذ لهم عملية ترحيل مستقلة.
 
-لم يُعدّل مشروع Flutter في هذه الشجرة. يجب أن يقرأ/يكتب التطبيق والموقع العقد نفسه، ولا سيما `profiles/{uid}`, `usernames/{username}`, `profiles/{uid}/links/{kind}`, `profiles/{uid}/gallery/{itemId}`, ومحفظة `users/{uid}`.
+يجب أن يقرأ/يكتب التطبيق والموقع العقد نفسه، ولا سيما `profiles/{uid}`, `usernames/{username}` للروابط المخصصة والقديمة، `profiles/{uid}/links/{kind}`, `profiles/{uid}/gallery/{itemId}`, ومحفظة `users/{uid}`.
 
 ## ما تم تنفيذه
 
 - تسجيل البريد وكلمة المرور، تأكيد البريد، تسجيل الدخول، تسجيل الخروج، واستعادة كلمة المرور عبر Firebase Auth. لا توجد واجهة Google OAuth أو مصادقة هاتف.
 - جلسة خادمية في cookie من نوع `httpOnly`، تُنشأ بعد التحقق من Firebase ID token وبريد موثّق. الصفحات والإجراءات الخادمية تتحقق من الجلسة؛ لم يعد هناك middleware يثق بوجود cookie فقط.
-- إنشاء الملف وحجز اسم المستخدم بمعاملة ذرية؛ يحتفظ Firebase Auth مؤقتًا بالاسم المختار حتى تأكيد البريد. لا يستطيع المستخدم تغيير الخطة أو تسجيل أحداث نيابة عن UID آخر.
+- إنشاء الملف بعد التحقق من البريد دون طلب اسم مستخدم؛ يكون `public_id` هو Firebase Auth UID، وهو رابط الخطة المجانية الثابت. الاسم المخصص متاح للخطة المميزة فقط، وتبقى الأسماء القديمة كروابط بديلة تعيد التوجيه.
 - قراءة وكتابة صفحات الملف الشخصي العامة، لوحة التحكم، صور Cloud Storage، الإحصاءات، المحفظة، الطلبات ولوحة الإدارة عبر Firebase.
 - دور الإدارة هو custom claim باسم `admin: true`؛ يُمنح من أداة خادمية محلية، وليس من بيانات يحررها المستخدم.
 - قواعد Firestore وStorage وإعداد Firebase CLI في `firebase.json`.
 
 ## عقد المستندات
 
-- `profiles/{uid}`: `user_id`, `username`, `full_name`, `job_title`, `company`, `bio`, `photo_url`, `logo_url`, `theme_template`, `theme_color`, `language`, `services`, `plan`, `is_published`, `work_category`, `work_nature`, `created_at`, `updated_at`.
-- `usernames/{normalizedUsername}`: `uid` وحقل توقيت؛ يضمن الحجز الذري للمعرّف.
+- `profiles/{uid}`: `user_id`, `public_id` (يساوي UID وثابت), `username` (يساوي `public_id` للمجاني، أو رابطًا مخصصًا للمميز), `full_name`, `job_title`, `company`, `bio`, `photo_url`, `logo_url`, `theme_template`, `theme_color`, `language`, `services`, `plan`, `is_published`, `work_category`, `work_nature`, `created_at`, `updated_at`.
+- `usernames/{normalizedUsername}`: `uid` وحقل توقيت؛ يُستخدم لحجز روابط Premium والاحتفاظ بأسماء قديمة لإعادة توجيهها. لا يُنشأ لكل حساب مجاني جديد.
 - `profiles/{uid}/links/{kind}`: `kind`, `value`, `sort_order`, `user_id`.
 - `profiles/{uid}/gallery/{itemId}`: `image_url`, `alt_text`, `sort_order`, `user_id`.
 - `profiles/{uid}/events/{eventId}`: `event_type`, `device_type`, `target`, `occurred_at`. الكتابة عبر الخادم فقط.
 - `users/{uid}/contactLists/{listId}` و`users/{uid}/contacts/{profileUid}` للمحفظة.
 - `orders/{orderId}`: `customer_id`, `quantity`, `card_type`, `status`, `created_at`, `updated_at`.
 
-Firebase Auth UID هو المعرّف المشترك بين التطبيق والموقع. تستخدم روابط التخزين المسارات `{uid}/profile/{file}` و`{uid}/gallery/{file}`.
+Firebase Auth UID هو المعرّف المشترك بين التطبيق والموقع والرابط العام الثابت للحساب المجاني. يستخدم الموقع صفحة عامة تعتمد Firebase Admin؛ نقص أي من متغيرات `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` في بيئة Vercel يؤدي إلى خطأ خادمي عند فتح الروابط. تستخدم روابط التخزين المسارات `{uid}/profile/{file}` و`{uid}/gallery/{file}`.
 
 ## الإعداد والنشر
 

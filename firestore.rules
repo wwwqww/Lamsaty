@@ -29,22 +29,34 @@ service cloud.firestore {
           && data.work_nature is string && data.work_nature != '');
     }
 
+    function validCustomUsername(username) {
+      return username is string
+        && username.matches('^[a-z0-9][a-z0-9_-]{2,29}$')
+        && !(['admin', 'api', 'dashboard', 'auth', 'login', 'signup', 'register',
+          'settings', 'help', 'about', 'contact', 'privacy', 'terms', '_next',
+          'favicon', 'robots', 'sitemap'].hasAny([username]));
+    }
+
     match /profiles/{uid} {
       allow read: if isOwner(uid) || resource.data.is_published == true;
       allow create: if isOwner(uid)
         && request.resource.data.user_id == uid
+        && request.resource.data.public_id == uid
+        && request.resource.data.username == uid
         && request.resource.data.plan == 'free'
-        && request.resource.data.username is string
-        && request.resource.data.username.matches('^[a-zA-Z0-9][a-zA-Z0-9_-]{2,29}$')
-        && validPublication(request.resource.data)
-        && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+        && validPublication(request.resource.data);
       allow update: if isOwner(uid)
         && request.resource.data.user_id == resource.data.user_id
+        && request.resource.data.public_id == resource.data.get('public_id', uid)
+        && request.resource.data.public_id == uid
         && (isAdmin() || request.resource.data.plan == resource.data.plan)
-        && validPublication(request.resource.data)
-        && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+        && (request.resource.data.username == request.resource.data.public_id
+          || (request.resource.data.plan == 'premium'
+            && validCustomUsername(request.resource.data.username)
+            && !exists(/databases/$(database)/documents/profiles/$(request.resource.data.username))
+            && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+            && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid))
+        && validPublication(request.resource.data);
       allow delete: if isAdmin();
 
       match /links/{linkId} {
@@ -66,9 +78,9 @@ service cloud.firestore {
     match /usernames/{username} {
       allow read: if true;
       allow create, update: if isOwner(request.resource.data.uid)
+        && getAfter(/databases/$(database)/documents/profiles/$(request.resource.data.uid)).data.plan == 'premium'
         && getAfter(/databases/$(database)/documents/profiles/$(request.resource.data.uid)).data.username == username;
-      allow delete: if isOwner(resource.data.uid)
-        && getAfter(/databases/$(database)/documents/profiles/$(resource.data.uid)).data.username != username;
+      allow delete: if false;
     }
 
     match /users/{uid}/contactLists/{listId} {

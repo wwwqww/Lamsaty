@@ -6,9 +6,17 @@ import type { GalleryItem, Profile, ProfileLink } from "@/types/profile";
 import { getFirebaseAdminAuth, getFirebaseAdminDb } from "@/lib/firebase/admin";
 
 export function readProfile(data: FirebaseFirestore.DocumentData, uid: string): Profile {
+  const plan = data.plan;
+  const publicId = typeof data.public_id === "string" ? data.public_id : uid;
+  if (plan !== "free" && plan !== "premium") {
+    throw new Error(`Invalid profile plan for user ${uid}.`);
+  }
   const profile: Profile = {
     user_id: uid,
-    username: data.username,
+    username: plan === "premium" && typeof data.username === "string"
+      ? data.username
+      : publicId,
+    public_id: publicId,
     full_name: data.full_name,
     job_title: data.job_title,
     company: data.company,
@@ -19,13 +27,14 @@ export function readProfile(data: FirebaseFirestore.DocumentData, uid: string): 
     theme_color: data.theme_color,
     language: data.language,
     services: data.services,
-    plan: data.plan,
+    plan,
     is_published: data.is_published,
     work_category: data.work_category,
     work_nature: data.work_nature,
   };
   if (
     typeof profile.username !== "string" ||
+    typeof profile.public_id !== "string" ||
     typeof profile.full_name !== "string" ||
     typeof profile.job_title !== "string" ||
     typeof profile.company !== "string" ||
@@ -48,25 +57,19 @@ export function readProfile(data: FirebaseFirestore.DocumentData, uid: string): 
 }
 
 export async function provisionPendingProfile(user: DecodedIdToken) {
-  const username = user.pendingUsername;
   const fullName = user.pendingFullName;
-  if (typeof username !== "string" || typeof fullName !== "string") return;
+  if (typeof fullName !== "string") return;
 
   const db = getFirebaseAdminDb();
   const profileRef = db.collection("profiles").doc(user.uid);
-  const usernameRef = db.collection("usernames").doc(username);
   await db.runTransaction(async (transaction) => {
-    const [profileSnapshot, usernameSnapshot] = await Promise.all([
-      transaction.get(profileRef),
-      transaction.get(usernameRef),
-    ]);
+    const profileSnapshot = await transaction.get(profileRef);
     if (profileSnapshot.exists) return;
-    if (usernameSnapshot.exists) throw new Error("That username is already taken.");
 
-    transaction.create(usernameRef, { uid: user.uid, created_at: FieldValue.serverTimestamp() });
     transaction.create(profileRef, {
       user_id: user.uid,
-      username,
+      public_id: user.uid,
+      username: user.uid,
       full_name: fullName,
       job_title: "",
       company: "",
@@ -94,18 +97,25 @@ export async function provisionPendingProfile(user: DecodedIdToken) {
   await auth.setCustomUserClaims(user.uid, claims);
 }
 
-export async function getPublishedProfile(username: string) {
+export async function getPublishedProfile(identifier: string) {
   const db = getFirebaseAdminDb();
-  const normalized = username.toLowerCase();
-  const usernameDoc = await db.collection("usernames").doc(normalized).get();
-  if (!usernameDoc.exists) return null;
-  const uid = usernameDoc.get("uid");
-  if (typeof uid !== "string") throw new Error(`Invalid username reservation for ${normalized}.`);
+  const profileRef = db.collection("profiles").doc(identifier);
+  let profileDoc = await profileRef.get();
+  if (!profileDoc.exists) {
+    const normalized = identifier.toLowerCase();
+    const usernameDoc = await db.collection("usernames").doc(normalized).get();
+    if (!usernameDoc.exists) return null;
+    const uid = usernameDoc.get("uid");
+    if (typeof uid !== "string") {
+      throw new Error(`Invalid username reservation for ${normalized}.`);
+    }
+    profileDoc = await db.collection("profiles").doc(uid).get();
+    if (!profileDoc.exists) throw new Error(`Profile document missing for ${normalized}.`);
+  }
 
-  const profileDoc = await db.collection("profiles").doc(uid).get();
-  if (!profileDoc.exists) throw new Error(`Profile document missing for ${normalized}.`);
+  const uid = profileDoc.id;
   const profile = readProfile(profileDoc.data()!, uid);
-  if (profile.username !== normalized || !profile.is_published) return null;
+  if (!profile.is_published) return null;
 
   const [linkSnapshot, gallerySnapshot] = await Promise.all([
     db.collection("profiles").doc(uid).collection("links").orderBy("sort_order").get(),

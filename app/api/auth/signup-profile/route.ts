@@ -1,7 +1,6 @@
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { NextResponse, type NextRequest } from "next/server";
 import { getFirebaseAdminAuth } from "@/lib/firebase/admin";
-import { validateUsername } from "@/lib/username";
 
 function isInvalidAuthToken(reason: unknown) {
   const code =
@@ -25,18 +24,13 @@ export async function POST(request: NextRequest) {
     typeof body !== "object" ||
     !("idToken" in body) ||
     typeof body.idToken !== "string" ||
-    !("username" in body) ||
-    typeof body.username !== "string" ||
     !("fullName" in body) ||
     typeof body.fullName !== "string"
   ) {
-    return NextResponse.json({ error: "A token, username, and name are required." }, { status: 400 });
+    return NextResponse.json({ error: "A token and name are required." }, { status: 400 });
   }
 
-  const username = body.username.trim().toLowerCase();
   const fullName = body.fullName.trim().slice(0, 100);
-  const usernameError = validateUsername(username);
-  if (usernameError) return NextResponse.json({ error: usernameError }, { status: 400 });
   if (!fullName) return NextResponse.json({ error: "Enter your name." }, { status: 400 });
 
   const auth = getFirebaseAdminAuth();
@@ -51,7 +45,7 @@ export async function POST(request: NextRequest) {
   }
   const record = await auth.getUser(decoded.uid);
   const claims = { ...(record.customClaims ?? {}) };
-  claims.pendingUsername = username;
+  delete claims.pendingUsername;
   claims.pendingFullName = fullName;
   await auth.setCustomUserClaims(decoded.uid, claims);
 

@@ -33,9 +33,6 @@ export async function saveProfile(input: ProfileFormData) {
   if (!input || typeof input !== "object" || typeof input.username !== "string") {
     throw new Error("Profile details are invalid.");
   }
-  const username = input.username.trim().toLowerCase();
-  const usernameError = validateUsername(username);
-  if (usernameError) throw new Error(usernameError);
   if (!/^#[0-9A-Fa-f]{6}$/.test(input.theme_color)) throw new Error("Choose a valid six-digit theme color.");
   if (!["classic", "modern", "dark"].includes(input.theme_template)) throw new Error("Choose a valid template.");
   if (input.language !== null && !["ar", "fr", "en"].includes(input.language)) throw new Error("Choose a valid language.");
@@ -60,8 +57,23 @@ export async function saveProfile(input: ProfileFormData) {
   if (!currentProfile.exists) throw new Error("Your profile could not be found.");
   const currentUsername = currentProfile.get("username");
   if (typeof currentUsername !== "string") throw new Error("Your profile has no valid username.");
+  const plan = currentProfile.get("plan");
+  if (plan !== "free" && plan !== "premium") throw new Error("Your profile plan is invalid.");
+  const publicId = currentProfile.get("public_id") ?? user.uid;
+  if (typeof publicId !== "string" || publicId !== user.uid) {
+    throw new Error("Your public profile ID is invalid.");
+  }
+  const submittedUsername = input.username.trim().toLowerCase();
+  const username = plan === "premium" ? submittedUsername : publicId;
+  if (plan === "premium") {
+    const usernameError = validateUsername(username);
+    if (usernameError) throw new Error(usernameError);
+  } else if (submittedUsername !== publicId) {
+    throw new Error("Custom profile URLs are available on the Premium plan.");
+  }
 
   const profileUpdate = {
+    public_id: publicId,
     username,
     full_name: input.full_name.trim().slice(0, 100),
     job_title: input.job_title.trim().slice(0, 100),
@@ -88,32 +100,42 @@ export async function saveProfile(input: ProfileFormData) {
   }
 
   const linksRef = profileRef.collection("links");
-  const newUsernameRef = db.collection("usernames").doc(username);
-  const oldUsernameRef = db.collection("usernames").doc(currentUsername);
+  const newUsernameRef = username === publicId
+    ? null
+    : db.collection("usernames").doc(username);
+  const usernameProfileRef = username === publicId
+    ? null
+    : db.collection("profiles").doc(username);
 
   await db.runTransaction(async (transaction) => {
-    const [profileSnapshot, usernameSnapshot, oldUsernameSnapshot, existingLinks] = await Promise.all([
+    const [profileSnapshot, usernameSnapshot, usernameProfileSnapshot, existingLinks] = await Promise.all([
       transaction.get(profileRef),
-      transaction.get(newUsernameRef),
-      transaction.get(oldUsernameRef),
+      newUsernameRef ? transaction.get(newUsernameRef) : Promise.resolve(null),
+      usernameProfileRef ? transaction.get(usernameProfileRef) : Promise.resolve(null),
       transaction.get(linksRef),
     ]);
     if (!profileSnapshot.exists || profileSnapshot.get("username") !== currentUsername) {
       throw new Error("Your profile changed while saving. Refresh the page and try again.");
     }
-    if (usernameSnapshot.exists && usernameSnapshot.get("uid") !== user.uid) {
+    if (profileSnapshot.get("public_id") && profileSnapshot.get("public_id") !== publicId) {
+      throw new Error("Your profile ID changed while saving. Refresh the page and try again.");
+    }
+    if (newUsernameRef && profileSnapshot.get("plan") !== "premium") {
+      throw new Error("Custom profile URLs are available on the Premium plan.");
+    }
+    if (usernameSnapshot?.exists && usernameSnapshot.get("uid") !== user.uid) {
       throw new Error("That username is already taken.");
+    }
+    if (usernameProfileSnapshot?.exists) {
+      throw new Error("That profile URL is reserved for a unique profile ID.");
     }
 
     const services = profileSnapshot.get("plan") === "premium"
       ? input.services.map((service) => service.trim()).filter(Boolean).slice(0, 20)
       : profileSnapshot.get("services") ?? [];
     transaction.set(profileRef, { ...profileUpdate, services }, { merge: true });
-    if (!usernameSnapshot.exists || username !== currentUsername) {
+    if (newUsernameRef && (!usernameSnapshot?.exists || username !== currentUsername)) {
       transaction.set(newUsernameRef, { uid: user.uid, updated_at: FieldValue.serverTimestamp() });
-    }
-    if (username !== currentUsername && oldUsernameSnapshot.get("uid") === user.uid) {
-      transaction.delete(oldUsernameRef);
     }
     for (const link of existingLinks.docs) transaction.delete(link.ref);
     for (const link of submittedLinks) {
@@ -123,6 +145,7 @@ export async function saveProfile(input: ProfileFormData) {
 
   revalidatePath("/dashboard");
   revalidatePath(`/${currentUsername}`);
+  revalidatePath(`/${publicId}`);
   revalidatePath(`/${username}`);
   return { username };
 }

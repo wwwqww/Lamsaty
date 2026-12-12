@@ -2,6 +2,7 @@ import type { WorkCategoryId, WorkNatureId } from "@/lib/work-taxonomy";
 
 export type Profile = {
   user_id: string;
+  public_id: string;
   username: string;
   full_name: string;
   job_title: string;

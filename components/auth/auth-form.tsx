@@ -10,7 +10,6 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import { validateUsername } from "@/lib/username";
 
 type AuthMode = "login" | "signup" | "reset";
 
@@ -44,15 +43,9 @@ export function AuthForm() {
     setMessage("");
     const email = String(formData.get("email") ?? "").trim();
     const password = String(formData.get("password") ?? "");
-    const username = String(formData.get("username") ?? "").trim().toLowerCase();
     const fullName = String(formData.get("full_name") ?? "").trim();
 
     if (mode === "signup") {
-      const usernameError = validateUsername(username);
-      if (usernameError) {
-        setMessage(usernameError);
-        return;
-      }
       if (!fullName) {
         setMessage("Enter your name.");
         return;
@@ -77,7 +70,7 @@ export function AuthForm() {
           : await createUserWithEmailAndPassword(auth, email, password);
         await updateProfile(credential.user, { displayName: fullName });
         const idToken = await credential.user.getIdToken(true);
-        await postJson("/api/auth/signup-profile", { idToken, username, fullName });
+        await postJson("/api/auth/signup-profile", { idToken, fullName });
         if (credential.user.emailVerified) {
           const verifiedToken = await credential.user.getIdToken(true);
           await postJson("/api/auth/session", { idToken: verifiedToken });
@@ -97,12 +90,7 @@ export function AuthForm() {
         router.refresh();
       }
     } catch (reason) {
-      if (reason instanceof RequestError && reason.status === 409) {
-        setMode("signup");
-        setMessage("That username is no longer available. Choose another to finish creating your profile.");
-      } else {
-        setMessage(reason instanceof Error ? reason.message : "Authentication failed.");
-      }
+      setMessage(reason instanceof Error ? reason.message : "Authentication failed.");
     } finally {
       setBusy(false);
     }
@@ -124,9 +112,6 @@ export function AuthForm() {
         {mode === "signup" && <>
           <label className="grid gap-1.5 text-sm font-medium">Name
             <input name="full_name" autoComplete="name" required className="rounded-xl border border-slate-200 px-3 py-3" />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">Username
-            <input name="username" autoComplete="username" minLength={3} maxLength={30} required className="rounded-xl border border-slate-200 px-3 py-3" />
           </label>
         </>}
         <label className="grid gap-1.5 text-sm font-medium">Email

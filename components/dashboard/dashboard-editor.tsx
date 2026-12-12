@@ -56,6 +56,7 @@ export function DashboardEditor({
     return days;
   }, [events]);
   const totals = dailyStats.reduce((sum, day) => ({ visits: sum.visits + day.visits, saves: sum.saves + day.saves, clicks: sum.clicks + day.clicks }), { visits: 0, saves: 0, clicks: 0 });
+  const publicPath = profile.plan === "premium" ? profile.username : profile.public_id;
 
   async function uploadImage(file: File, kind: "photo" | "logo" | "gallery") {
     setMessage("");
@@ -136,12 +137,16 @@ export function DashboardEditor({
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,.8fr)]">
           <section className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
             <div className="mb-6 flex items-start justify-between gap-4">
-              <div><h2 className="text-xl font-bold">Edit your card</h2><p className="mt-1 text-sm text-slate-500">Public URL: /{profile.username}</p></div>
+              <div><h2 className="text-xl font-bold">Edit your card</h2><p className="mt-1 text-sm text-slate-500">Public URL: /{publicPath}</p></div>
               <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold uppercase text-teal-800">{profile.plan}</span>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Username"><input className={inputClass} value={profile.username} onChange={(e) => setProfile({ ...profile, username: e.target.value.toLowerCase() })} maxLength={30} /></Field>
+              <Field label={profile.plan === "premium" ? "Custom profile URL" : "Your unique profile ID"}>
+                <input className={inputClass} value={profile.plan === "premium" ? profile.username : profile.public_id}
+                  readOnly={profile.plan !== "premium"}
+                  onChange={(e) => setProfile({ ...profile, username: e.target.value.toLowerCase() })} maxLength={30} />
+              </Field>
               <Field label="Name"><input className={inputClass} value={profile.full_name} onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} /></Field>
               <Field label="Job title"><input className={inputClass} value={profile.job_title} onChange={(e) => setProfile({ ...profile, job_title: e.target.value })} /></Field>
               <Field label="Company"><input className={inputClass} value={profile.company} onChange={(e) => setProfile({ ...profile, company: e.target.value })} /></Field>
@@ -193,11 +198,11 @@ export function DashboardEditor({
 
             <label className="mt-5 flex items-center gap-3 text-sm font-medium">
               <input type="checkbox" checked={profile.is_published} onChange={(e) => setProfile({ ...profile, is_published: e.target.checked })} className="h-4 w-4 accent-teal-700" />
-              Publish my profile at /{profile.username}
+              Publish my profile at /{publicPath}
             </label>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <button onClick={submit} disabled={saving || busyImage} className="rounded-xl bg-teal-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save profile"}</button>
-              {profile.is_published && <Link href={`/${profile.username}`} target="_blank" className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold">View public page</Link>}
+              {profile.is_published && <Link href={`/${publicPath}`} target="_blank" className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold">View public page</Link>}
               {message && <span role="status" className="text-sm text-slate-600">{message}</span>}
             </div>
           </section>

@@ -1,6 +1,6 @@
 # Lamsaty
 
-Mobile-first digital business cards for the Moroccan market. Published profiles are available at `/{username}` and can be opened from an NFC card or QR code.
+Mobile-first digital business cards for the Moroccan market. Published free profiles use a permanent UID-based URL; Premium profiles can use a custom URL. Both can be opened from an NFC card or QR code.
 
 The website uses Next.js on Vercel, Firebase Authentication, Cloud Firestore, and Cloud Storage. The Firebase project is intended to be shared with the Flutter app; this repository contains the website only. See [FIREBASE_MIGRATION_WEBSITE.md](./FIREBASE_MIGRATION_WEBSITE.md) for the Firestore contract and deployment steps.
 

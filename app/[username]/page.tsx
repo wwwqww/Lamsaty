@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { getPublishedProfile } from "@/lib/firebase/profiles";
@@ -30,6 +30,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
   const { username } = await params;
   const result = await getProfile(username);
   if (!result) notFound();
+  if (result.profile.username !== username) redirect(`/${result.profile.username}`);
   const requestHeaders = await headers();
   const defaultLanguage = preferredProfileLanguage(requestHeaders.get("accept-language"));
   return <ProfileCard {...result} defaultLanguage={defaultLanguage} />;
