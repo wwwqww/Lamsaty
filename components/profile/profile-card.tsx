@@ -11,6 +11,7 @@ import { recordProfileEvent } from "@/app/actions/events";
 import type { GalleryItem, LinkKind, Profile, ProfileLink } from "@/types/profile";
 import type { ProfileLanguage } from "@/lib/language";
 import { workCategories, workNatures } from "@/lib/work-taxonomy";
+import { getCanonicalSiteUrl } from "@/lib/firebase/config";
 
 const translations = {
   en: { save: "Save contact", services: "Services", gallery: "Gallery", workCategory: "Work area", workNature: "Work type", powered: "Powered by Lamsaty", qr: "Show QR code", download: "Download QR", error: "Could not create the contact file. Please try again.", links: { call: "Call", whatsapp: "WhatsApp", email: "Email", website: "Website", location: "Location", instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", tiktok: "TikTok" } },
@@ -107,7 +108,7 @@ export function ProfileCard({
   }, [profile.username]);
 
   useEffect(() => {
-    const url = `${window.location.origin}/${profile.username}`;
+    const url = `${getCanonicalSiteUrl(window.location.origin)}/${encodeURIComponent(profile.username)}`;
     void QRCode.toDataURL(url, { width: 512, margin: 2, color: { dark: "#10211e", light: "#ffffff" } })
       .then(setQrDataUrl)
       .catch(() => setError("QR code could not be generated."));

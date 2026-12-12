@@ -11,7 +11,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import { DEFAULT_SITE_URL } from "@/lib/firebase/config";
+import { getCanonicalSiteUrl } from "@/lib/firebase/config";
 
 type AuthMode = "login" | "signup" | "reset";
 
@@ -36,19 +36,10 @@ async function postJson(url: string, body: Record<string, string>) {
 }
 
 function getAuthContinueUrl() {
-  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  const isLocalOrigin =
-    window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1";
-  const configuredLocalUrl =
-    configuredSiteUrl?.includes("localhost") ||
-    configuredSiteUrl?.includes("127.0.0.1");
-  const baseUrl = configuredSiteUrl && !configuredLocalUrl
-    ? configuredSiteUrl
-    : isLocalOrigin
-      ? window.location.origin
-      : DEFAULT_SITE_URL;
-  return new URL("/auth/callback", baseUrl).toString();
+  return new URL(
+    "/auth/callback",
+    getCanonicalSiteUrl(window.location.origin),
+  ).toString();
 }
 
 export function AuthForm() {

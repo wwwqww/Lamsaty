@@ -38,6 +38,12 @@ Firebase Auth UID هو المعرّف المشترك بين التطبيق وا�
 5. امنح حساب الإدارة claim بعد إنشاء حسابه والتحقق من بريده، باستخدام UID من Firebase Auth: `npm run set-admin -- <firebase-auth-uid>`. سجّل الخروج والدخول كي تُحدّث مطالبة ID token.
 6. شغّل `npm run typecheck`, `npm run lint`, `npm run build`، ثم اختبر التسجيل والتحقق والدخول والملف العام والرفع والمحفظة وصلاحيات الإدارة على بيئة معاينة.
 
+### إعداد Vercel وAndroid App Links
+
+- يجب أن يكون Vercel مربوطًا بجذر مستودع الموقع الذي يحتوي `app/`, `lib/`, و`package.json`، مع Framework Preset من نوع Next.js وOutput Directory الافتراضي. لا تستخدم `types/` أو `types/types/` كجذر؛ فهما نسختان قديمتان ولا تمثلان تطبيق Firebase الحالي. بعد إعادة النشر، يجب أن يرجع `POST /api/auth/signup-profile` بجسم `{}` استجابة JSON بحالة 400، لا صفحة HTML عامة بحالة 500.
+- ملف `public/.well-known/assetlinks.json` يربط `lamsaty.vercel.app` مؤقتًا بالتطبيق `com.example.lamsaty` باستخدام بصمة شهادة debug المحلية. هذا للاختبار فقط؛ أضف بصمة شهادة الإصدار أو Play App Signing قبل النشر، ولا تعتمد شهادة debug للإنتاج.
+- يتطلب Android App Links أن يطابق `applicationId` في التطبيق واسم الحزمة في `assetlinks.json`، وأن تكون البصمة للشهادة التي وُقّع بها التطبيق المثبّت. إذا تغيّر اسم الحزمة أو النطاق، حدّث إعدادات التطبيق وFirebase وملف الارتباط معًا.
+
 لإنشاء بيانات العرض محليًا: ضع `DEMO_PASSWORD` بطول 12 محرفًا على الأقل في `.env.local` ثم شغّل `npm run seed`. ينشئ الأمر حسابين تجريبيين على Firebase؛ لا تشغّله على بيانات إنتاجية دون مراجعة.
 
 ## ملاحظات أمنية وتشغيلية

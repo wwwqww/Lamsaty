@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getPublishedProfile } from "@/lib/firebase/profiles";
 import { preferredProfileLanguage } from "@/lib/language";
 import { ProfileCard } from "@/components/profile/profile-card";
+import { getCanonicalSiteUrl } from "@/lib/firebase/config";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   if (!result) return { title: "Profile not found" };
   const { profile } = result;
   const description = profile.bio || [profile.job_title, profile.company].filter(Boolean).join(" — ");
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = getCanonicalSiteUrl();
   const image = `${siteUrl}/${profile.username}/opengraph-image`;
   return {
     title: `${profile.full_name}${profile.company ? ` — ${profile.company}` : ""}`,
