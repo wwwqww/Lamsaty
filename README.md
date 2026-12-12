@@ -9,7 +9,7 @@ The website uses Next.js on Vercel, Firebase Authentication, Cloud Firestore, an
 Requirements: Node.js 20.9 or newer.
 
 1. Install packages with `npm install`.
-2. The public Firebase web configuration defaults to project `lamsaty-adb36`; set `NEXT_PUBLIC_FIREBASE_*` only when overriding that project. Set `NEXT_PUBLIC_SITE_URL` to the canonical site origin. Add the server-only Firebase Admin credentials for server actions. Never expose the Admin private key with a `NEXT_PUBLIC_` prefix.
+2. The public Firebase web configuration defaults to project `lamsaty-adb36`; set `NEXT_PUBLIC_FIREBASE_*` only when overriding that project. Set `NEXT_PUBLIC_SITE_URL` to the canonical site origin. Vercel requires `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, and `FIREBASE_ADMIN_PRIVATE_KEY` for server routes and actions. Never expose the Admin private key with a `NEXT_PUBLIC_` prefix.
 3. In Firebase Console, enable Email/Password, add `lamsaty.vercel.app` (and any custom site domain) under Authentication > Settings > Authorized domains, configure the custom email action handler at `/auth/callback`, and create Firestore and Storage.
 4. Start the website:
 

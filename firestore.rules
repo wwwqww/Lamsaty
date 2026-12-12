@@ -13,9 +13,23 @@ service cloud.firestore {
       return signedIn() && request.auth.token.admin == true;
     }
 
+    function isPublishedProfile(data) {
+      return (data.get('is_published', null) is bool
+          && data.is_published == true)
+        || (!(data.get('is_published', null) is bool)
+          && data.get('isPublished', null) is bool && data.isPublished == true)
+        || (!(data.get('is_published', null) is bool)
+          && !(data.get('isPublished', null) is bool)
+          && data.get('published', null) is bool && data.published == true)
+        || (!(data.get('is_published', null) is bool)
+          && !(data.get('isPublished', null) is bool)
+          && !(data.get('published', null) is bool)
+          && data.get('status', '') == 'published');
+    }
+
     function published(uid) {
       return exists(/databases/$(database)/documents/profiles/$(uid))
-        && get(/databases/$(database)/documents/profiles/$(uid)).data.is_published == true;
+        && isPublishedProfile(get(/databases/$(database)/documents/profiles/$(uid)).data);
     }
 
     function premiumPublished(uid) {
@@ -24,7 +38,7 @@ service cloud.firestore {
     }
 
     function validPublication(data) {
-      return data.is_published != true
+      return !isPublishedProfile(data)
         || (data.work_category is string && data.work_category != ''
           && data.work_nature is string && data.work_nature != '');
     }
@@ -38,7 +52,7 @@ service cloud.firestore {
     }
 
     match /profiles/{uid} {
-      allow read: if isOwner(uid) || resource.data.is_published == true;
+      allow read: if isOwner(uid) || isPublishedProfile(resource.data);
       allow create: if isOwner(uid)
         && request.resource.data.user_id == uid
         && request.resource.data.public_id == uid

@@ -2,57 +2,130 @@ import "server-only";
 
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
+import { workCategories, workNatures } from "@/lib/work-taxonomy";
 import type { GalleryItem, Profile, ProfileLink } from "@/types/profile";
 import { getFirebaseAdminAuth, getFirebaseAdminDb } from "@/lib/firebase/admin";
 
-export function readProfile(data: FirebaseFirestore.DocumentData, uid: string): Profile {
-  const plan = data.plan;
-  const publicId = typeof data.public_id === "string" ? data.public_id : uid;
-  if (plan !== "free" && plan !== "premium") {
-    throw new Error(`Invalid profile plan for user ${uid}.`);
+function stringField(
+  data: FirebaseFirestore.DocumentData,
+  field: string,
+  legacyField: string,
+  fallback = "",
+): string {
+  const value = data[field] ?? data[legacyField];
+  if (value == null) return fallback;
+  if (typeof value !== "string") {
+    throw new Error(`Invalid ${field} value in profile document.`);
   }
+  return value;
+}
+
+function nullableStringField(
+  data: FirebaseFirestore.DocumentData,
+  field: string,
+  legacyField: string,
+): string | null {
+  const value = data[field] ?? data[legacyField] ?? null;
+  if (value !== null && typeof value !== "string") {
+    throw new Error(`Invalid ${field} value in profile document.`);
+  }
+  return value;
+}
+
+function profilePlan(value: unknown, uid: string): Profile["plan"] {
+  const plan = value ?? "free";
+  if (plan === "free" || plan === "premium") return plan;
+  throw new Error(`Invalid profile plan for user ${uid}.`);
+}
+
+function profileTheme(value: unknown, uid: string): Profile["theme_template"] {
+  const theme = value ?? "classic";
+  if (theme === "classic" || theme === "modern" || theme === "dark") {
+    return theme;
+  }
+  throw new Error(`Invalid profile theme for user ${uid}.`);
+}
+
+function profileLanguage(value: unknown, uid: string): Profile["language"] {
+  const language = value ?? null;
+  if (language === null || language === "ar" || language === "fr" || language === "en") {
+    return language;
+  }
+  throw new Error(`Invalid profile language for user ${uid}.`);
+}
+
+function profileServices(value: unknown, uid: string): string[] {
+  const services = value ?? [];
+  if (!Array.isArray(services) || !services.every((service) => typeof service === "string")) {
+    throw new Error(`Invalid profile services for user ${uid}.`);
+  }
+  return services;
+}
+
+function profileWorkCategory(
+  data: FirebaseFirestore.DocumentData,
+  uid: string,
+): Profile["work_category"] {
+  const value = stringField(data, "work_category", "workCategory");
+  if (isWorkCategory(value)) {
+    return value;
+  }
+  console.warn("[public-profile] Unknown work category", { uid });
+  return "";
+}
+
+function profileWorkNature(
+  data: FirebaseFirestore.DocumentData,
+  uid: string,
+): Profile["work_nature"] {
+  const value = stringField(data, "work_nature", "workNature");
+  if (isWorkNature(value)) {
+    return value;
+  }
+  console.warn("[public-profile] Unknown work nature", { uid });
+  return "";
+}
+
+function isWorkCategory(value: string): value is Profile["work_category"] {
+  return value === "" || workCategories.some((category) => category.id === value);
+}
+
+function isWorkNature(value: string): value is Profile["work_nature"] {
+  return value === "" || workNatures.some((nature) => nature.id === value);
+}
+
+export function isProfilePublished(data: FirebaseFirestore.DocumentData) {
+  for (const field of ["is_published", "isPublished", "published"]) {
+    if (typeof data[field] === "boolean") return data[field];
+  }
+  return data.status === "published";
+}
+
+export function readProfile(data: FirebaseFirestore.DocumentData, uid: string): Profile {
+  const plan = profilePlan(data.plan, uid);
+  const publicId = stringField(data, "public_id", "publicId", uid);
+  const username = plan === "premium"
+    ? stringField(data, "username", "slug", publicId)
+    : publicId;
   const profile: Profile = {
     user_id: uid,
-    username: plan === "premium" && typeof data.username === "string"
-      ? data.username
-      : publicId,
+    username,
     public_id: publicId,
-    full_name: data.full_name,
-    job_title: data.job_title,
-    company: data.company,
-    bio: data.bio,
-    photo_url: data.photo_url,
-    logo_url: data.logo_url,
-    theme_template: data.theme_template,
-    theme_color: data.theme_color,
-    language: data.language,
-    services: data.services,
+    full_name: stringField(data, "full_name", "fullName"),
+    job_title: stringField(data, "job_title", "jobTitle"),
+    company: stringField(data, "company", "companyName"),
+    bio: stringField(data, "bio", "description"),
+    photo_url: nullableStringField(data, "photo_url", "photoUrl"),
+    logo_url: nullableStringField(data, "logo_url", "logoUrl"),
+    theme_template: profileTheme(data.theme_template ?? data.themeTemplate, uid),
+    theme_color: stringField(data, "theme_color", "themeColor", "#0F766E"),
+    language: profileLanguage(data.language, uid),
+    services: profileServices(data.services, uid),
     plan,
-    is_published: data.is_published,
-    work_category: data.work_category,
-    work_nature: data.work_nature,
+    is_published: isProfilePublished(data),
+    work_category: profileWorkCategory(data, uid),
+    work_nature: profileWorkNature(data, uid),
   };
-  if (
-    typeof profile.username !== "string" ||
-    typeof profile.public_id !== "string" ||
-    typeof profile.full_name !== "string" ||
-    typeof profile.job_title !== "string" ||
-    typeof profile.company !== "string" ||
-    typeof profile.bio !== "string" ||
-    (profile.photo_url !== null && typeof profile.photo_url !== "string") ||
-    (profile.logo_url !== null && typeof profile.logo_url !== "string") ||
-    !["classic", "modern", "dark"].includes(profile.theme_template) ||
-    typeof profile.theme_color !== "string" ||
-    (profile.language !== null && !["ar", "fr", "en"].includes(profile.language)) ||
-    !Array.isArray(profile.services) ||
-    profile.services.some((service) => typeof service !== "string") ||
-    !["free", "premium"].includes(profile.plan) ||
-    typeof profile.is_published !== "boolean" ||
-    typeof profile.work_category !== "string" ||
-    typeof profile.work_nature !== "string"
-  ) {
-    throw new Error(`Invalid profile document for user ${uid}.`);
-  }
   return profile;
 }
 
@@ -107,17 +180,39 @@ export async function getPublishedProfile(identifier: string) {
   if (!profileDoc.exists) {
     const normalized = identifier.toLowerCase();
     const usernameDoc = await db.collection("usernames").doc(normalized).get();
-    if (!usernameDoc.exists) return null;
-    const uid = usernameDoc.get("uid");
-    if (typeof uid !== "string") {
-      throw new Error(`Invalid username reservation for ${normalized}.`);
+    if (usernameDoc.exists) {
+      const uid = usernameDoc.get("uid");
+      if (typeof uid !== "string") {
+        console.warn("[public-profile] Invalid username reservation", { username: normalized });
+        return null;
+      }
+      profileDoc = await db.collection("profiles").doc(uid).get();
+      if (!profileDoc.exists) {
+        console.warn("[public-profile] Username reservation has no profile", {
+          username: normalized,
+          uid,
+        });
+        return null;
+      }
+    } else {
+      for (const field of ["username", "slug"]) {
+        const matches = await db
+          .collection("profiles")
+          .where(field, "==", normalized)
+          .limit(1)
+          .get();
+        if (matches.empty) continue;
+        profileDoc = matches.docs[0];
+        break;
+      }
+      if (!profileDoc.exists) return null;
     }
-    profileDoc = await db.collection("profiles").doc(uid).get();
-    if (!profileDoc.exists) throw new Error(`Profile document missing for ${normalized}.`);
   }
 
   const uid = profileDoc.id;
-  const profile = readProfile(profileDoc.data()!, uid);
+  const data = profileDoc.data();
+  if (!data) return null;
+  const profile = readProfile(data, uid);
   if (!profile.is_published) return null;
 
   const [linkSnapshot, gallerySnapshot] = await Promise.all([

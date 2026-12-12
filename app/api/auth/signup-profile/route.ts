@@ -6,6 +6,8 @@ import {
 } from "@/lib/firebase/admin";
 import { provisionPendingProfile } from "@/lib/firebase/profiles";
 
+export const runtime = "nodejs";
+
 function isInvalidAuthToken(reason: unknown) {
   const code =
     reason && typeof reason === "object" && "code" in reason && typeof reason.code === "string"
@@ -21,8 +23,29 @@ function isInvalidAuthToken(reason: unknown) {
   ].includes(code);
 }
 
+function logRouteError(reason: unknown) {
+  if (reason instanceof Error) {
+    const code =
+      "code" in reason && typeof reason.code === "string" ? reason.code : undefined;
+    console.error("[api/auth/signup-profile] Firebase operation failed", {
+      name: reason.name,
+      message: reason.message,
+      code,
+    });
+    return;
+  }
+  console.error("[api/auth/signup-profile] Firebase operation failed", {
+    reasonType: typeof reason,
+  });
+}
+
 export async function POST(request: NextRequest) {
-  const body: unknown = await request.json();
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "The request body must be valid JSON." }, { status: 400 });
+  }
   if (
     !body ||
     typeof body !== "object" ||
@@ -41,17 +64,19 @@ export async function POST(request: NextRequest) {
   if (configurationError) {
     return NextResponse.json({ error: configurationError }, { status: 503 });
   }
-  const auth = getFirebaseAdminAuth();
-  let decoded: DecodedIdToken;
   try {
-    decoded = await auth.verifyIdToken(body.idToken, true);
+    const auth = getFirebaseAdminAuth();
+    const decoded: DecodedIdToken = await auth.verifyIdToken(body.idToken, true);
+    await provisionPendingProfile(decoded, fullName);
+    return NextResponse.json({ ok: true });
   } catch (reason) {
     if (isInvalidAuthToken(reason)) {
       return NextResponse.json({ error: "Your Firebase sign-in has expired. Please sign in again." }, { status: 401 });
     }
-    throw reason;
+    logRouteError(reason);
+    return NextResponse.json(
+      { error: "The profile service is temporarily unavailable. Please try again." },
+      { status: 503 },
+    );
   }
-  await provisionPendingProfile(decoded, fullName);
-
-  return NextResponse.json({ ok: true });
 }

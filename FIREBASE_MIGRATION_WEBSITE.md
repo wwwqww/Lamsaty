@@ -31,7 +31,7 @@ Firebase Auth UID هو المعرّف المشترك بين التطبيق وا�
 
 ## الإعداد والنشر
 
-1. إعداد الويب العام لمشروع `lamsaty-adb36` متاح كقيمة افتراضية؛ اضبط `NEXT_PUBLIC_FIREBASE_*` فقط عند استخدام مشروع مختلف. أضف اعتماد Admin كمتغيرات خادمية فقط: `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`. لا تضع المفتاح الخاص في متغير `NEXT_PUBLIC_*` ولا ترسله إلى المحادثة.
+1. متغيرات Vercel الخادمية الإلزامية هي `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, و`FIREBASE_ADMIN_PRIVATE_KEY`. استخدم معرّف المشروع `lamsaty-adb36`، وبريد حساب خدمة Firebase Admin، والمفتاح الخاص الكامل من JSON الخاص بحساب الخدمة. يمكن لصق المفتاح بأسطره أو تخزين فواصل الأسطر كـ`\n`؛ يحولها الخادم إلى أسطر PEM. لا تضف علامات اقتباس إضافية ولا تضع المفتاح في متغير `NEXT_PUBLIC_*` ولا ترسله إلى المحادثة. `NEXT_PUBLIC_SITE_URL=https://lamsaty.vercel.app` موصى به للرابط القانوني. إعدادات `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, و`NEXT_PUBLIC_FIREBASE_APP_ID` اختيارية عند استخدام إعدادات المشروع الافتراضية، وإلزامية فقط إذا كان الموقع يتصل بمشروع مختلف؛ يجب أن يطابق مشروع الويب `FIREBASE_ADMIN_PROJECT_ID`.
 2. في Firebase Console فعّل Email/Password، ثم أضف `lamsaty.vercel.app` وأي نطاق مخصص مستخدم (مثل `lamsaty.ma`) إلى Authentication > Settings > Authorized domains؛ أضف اسم النطاق فقط دون `https://`. اضبط قوالب التحقق وإعادة تعيين كلمة المرور لاستخدام معالج الإجراء المخصص `https://<domain>/auth/callback`. أنشئ Firestore وStorage في المشروع نفسه الذي يستخدمه تطبيق Flutter.
 3. انشر القواعد والفهارس من جذر المشروع باستخدام Firebase CLI: `npx firebase-tools deploy --project lamsaty-adb36 --only firestore,storage`.
 4. اضبط `NEXT_PUBLIC_SITE_URL=https://lamsaty.vercel.app` إلى النطاق القانوني الذي أُضيف إلى Authorized domains، وأضف متغيرات Admin السرية إلى بيئة Vercel (Preview وProduction بحسب الحاجة). صفحة التسجيل لا تحتاج بقية متغيرات الويب العامة إذا كانت تستخدم الإعداد الافتراضي للمشروع نفسه.
@@ -40,7 +40,7 @@ Firebase Auth UID هو المعرّف المشترك بين التطبيق وا�
 
 ### إعداد Vercel وAndroid App Links
 
-- يجب أن يكون Vercel مربوطًا بجذر مستودع الموقع الذي يحتوي `app/`, `lib/`, و`package.json`، مع Framework Preset من نوع Next.js وOutput Directory الافتراضي. لا تستخدم `types/` أو `types/types/` كجذر؛ فهما نسختان قديمتان ولا تمثلان تطبيق Firebase الحالي. بعد إعادة النشر، يجب أن يرجع `POST /api/auth/signup-profile` بجسم `{}` استجابة JSON بحالة 400، لا صفحة HTML عامة بحالة 500.
+- يجب أن يكون Vercel مربوطًا بجذر مستودع الموقع الذي يحتوي `app/`, `lib/`, و`package.json`، مع Framework Preset من نوع Next.js وBuild Command `npm run build`. اترك Output Directory على إعداد Next.js الافتراضي؛ لا تستخدم `out` أو `next export` لأن ذلك يمنع نشر Route Handlers الديناميكية. لا تستخدم `types/` أو `types/types/` كجذر؛ فهما نسختان قديمتان ولا تمثلان تطبيق Firebase الحالي. بعد إعادة النشر، يجب أن يرجع `POST /api/auth/signup-profile` بجسم `{}` استجابة JSON بحالة 400، لا صفحة HTML عامة بحالة 500.
 - ملف `public/.well-known/assetlinks.json` يربط `lamsaty.vercel.app` مؤقتًا بالتطبيق `com.example.lamsaty` باستخدام بصمة شهادة debug المحلية. هذا للاختبار فقط؛ أضف بصمة شهادة الإصدار أو Play App Signing قبل النشر، ولا تعتمد شهادة debug للإنتاج.
 - يتطلب Android App Links أن يطابق `applicationId` في التطبيق واسم الحزمة في `assetlinks.json`، وأن تكون البصمة للشهادة التي وُقّع بها التطبيق المثبّت. إذا تغيّر اسم الحزمة أو النطاق، حدّث إعدادات التطبيق وFirebase وملف الارتباط معًا.
 

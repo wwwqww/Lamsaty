@@ -8,8 +8,20 @@ import { ProfileCard } from "@/components/profile/profile-card";
 import { getCanonicalSiteUrl } from "@/lib/firebase/config";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
-const getProfile = cache((username: string) => getPublishedProfile(username));
+const getProfile = cache(async (username: string) => {
+  try {
+    return await getPublishedProfile(username);
+  } catch (reason) {
+    console.error("[public-profile] Failed to load profile", {
+      username,
+      name: reason instanceof Error ? reason.name : "UnknownError",
+      message: reason instanceof Error ? reason.message : undefined,
+    });
+    throw reason;
+  }
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params;

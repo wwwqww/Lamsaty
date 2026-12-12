@@ -5,9 +5,23 @@ service firebase.storage {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function isPublishedProfile(data) {
+      return (data.get('is_published', null) is bool
+          && data.is_published == true)
+        || (!(data.get('is_published', null) is bool)
+          && data.get('isPublished', null) is bool && data.isPublished == true)
+        || (!(data.get('is_published', null) is bool)
+          && !(data.get('isPublished', null) is bool)
+          && data.get('published', null) is bool && data.published == true)
+        || (!(data.get('is_published', null) is bool)
+          && !(data.get('isPublished', null) is bool)
+          && !(data.get('published', null) is bool)
+          && data.get('status', '') == 'published');
+    }
+
     function published(uid) {
       return firestore.exists(/databases/(default)/documents/profiles/$(uid))
-        && firestore.get(/databases/(default)/documents/profiles/$(uid)).data.is_published == true;
+        && isPublishedProfile(firestore.get(/databases/(default)/documents/profiles/$(uid)).data);
     }
 
     function premiumPublished(uid) {
